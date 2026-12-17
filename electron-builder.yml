@@ -1,0 +1,25 @@
+appId: fr.editeur.pages.standalone
+productName: Éditeur de pages
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - node_modules/sharp/**
+  - node_modules/@img/**
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  # Signature : renseigner le certificat (CSC_LINK / CSC_KEY_PASSWORD) dans l'environnement de build.
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  language: '1036'
+publish:
+  # Hypothèse : mises à jour automatiques via les releases GitHub du dépôt (à confirmer).
+  provider: github
+  private: true

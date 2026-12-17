@@ -1,0 +1,96 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { ProjectConfig } from '@shared/model'
+import { AppProvider, api, useApp, type Toast } from './state'
+import { ContentList } from './views/ContentList'
+import { Editor } from './views/Editor'
+import { EditorialCalendar } from './views/EditorialCalendar'
+import { Taxonomies } from './views/Taxonomies'
+import { MediaLibraryView } from './views/MediaLibraryView'
+import { SiteImport } from './views/SiteImport'
+import { Settings } from './views/Settings'
+
+export function App() {
+  const [project, setProject] = useState<{ root: string; config: ProjectConfig } | null | undefined>(undefined)
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const [error, setError] = useState('')
+  const onToasts = useCallback((fn: (l: Toast[]) => Toast[]) => setToasts(fn), [])
+
+  useEffect(() => {
+    void api.project.current().then(setProject)
+  }, [])
+
+  if (project === undefined) return null
+  if (!project)
+    return (
+      <div className="welcome">
+        <h1>Éditeur de pages</h1>
+        <p>Composez vos actualités, pages et événements, prévisualisez-les dans l’habillage du site, puis publiez-les.</p>
+        <div className="row">
+          <button className="primary" onClick={() => api.project.create().then((p) => p && setProject(p)).catch((e) => setError(e.message))}>
+            Créer un projet
+          </button>
+          <button onClick={() => api.project.open().then((p) => p && setProject(p)).catch((e) => setError(e.message))}>Ouvrir un projet</button>
+        </div>
+        {error && <p className="error">{error}</p>}
+        <p className="muted">Un projet est un dossier sur ce poste. Vos accès aux sites n’y sont jamais enregistrés : vous pouvez l’envoyer à un collègue.</p>
+      </div>
+    )
+
+  return (
+    <AppProvider project={project} onToasts={onToasts}>
+      <Shell onSwitch={() => api.project.open().then((p) => p && setProject(p))} />
+      <div className="toasts" role="status" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.kind}`}>
+            {t.msg}
+          </div>
+        ))}
+      </div>
+    </AppProvider>
+  )
+}
+
+function Shell({ onSwitch }: { onSwitch(): void }) {
+  const { view, go, config, contents } = useApp()
+  const site = config.sites.find((s) => s.id === config.activeSiteId) ?? config.sites[0]
+  const count = (t: string) => contents.filter((c) => c.type === t).length
+  const item = (label: string, active: boolean, onClick: () => void, badge?: number) => (
+    <button className={`nav-item ${active ? 'active' : ''}`} onClick={onClick}>
+      <span>{label}</span>
+      {badge !== undefined && <span className="badge">{badge}</span>}
+    </button>
+  )
+  return (
+    <div className="shell">
+      <nav className="sidebar" aria-label="Navigation principale">
+        <div className="brand">
+          <strong>{config.name}</strong>
+          <small>{site ? `${site.name} · ${site.connector}` : 'Aucun site cible'}</small>
+        </div>
+        <div className="nav-group">Contenus</div>
+        {item('Actualités', view.name === 'list' && view.type === 'article', () => go({ name: 'list', type: 'article' }), count('article'))}
+        {item('Pages', view.name === 'list' && view.type === 'page', () => go({ name: 'list', type: 'page' }), count('page'))}
+        {item('Agenda', view.name === 'list' && view.type === 'event', () => go({ name: 'list', type: 'event' }), count('event'))}
+        {item('Calendrier éditorial', view.name === 'calendar', () => go({ name: 'calendar' }))}
+        {item('Catégories et tags', view.name === 'taxonomies', () => go({ name: 'taxonomies' }))}
+        <div className="nav-group">Ressources</div>
+        {item('Médiathèque', view.name === 'media', () => go({ name: 'media' }))}
+        {item('Reprise du site existant', view.name === 'import', () => go({ name: 'import' }))}
+        {item('Réglages', view.name === 'settings', () => go({ name: 'settings' }))}
+        <div className="spacer" />
+        <button className="link" onClick={onSwitch}>
+          Ouvrir un autre projet…
+        </button>
+      </nav>
+      <main className="content">
+        {view.name === 'list' && <ContentList type={view.type} />}
+        {view.name === 'edit' && <Editor key={view.id} id={view.id} />}
+        {view.name === 'calendar' && <EditorialCalendar />}
+        {view.name === 'taxonomies' && <Taxonomies />}
+        {view.name === 'media' && <MediaLibraryView />}
+        {view.name === 'import' && <SiteImport />}
+        {view.name === 'settings' && <Settings />}
+      </main>
+    </div>
+  )
+}

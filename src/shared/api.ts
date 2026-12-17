@@ -1,0 +1,116 @@
+// Interface exposée par le processus principal à l'interface (via preload, window.api).
+import type { Content, ContentType, Media, ProjectConfig, SiteConfig, Taxonomy } from './model'
+import type { Issue } from './blocks'
+
+export interface VersionInfo {
+  file: string
+  savedAt: string
+  label?: string
+  published: boolean
+  title: string
+}
+
+export interface RemoteItemDto {
+  id: string
+  type: ContentType
+  title: string
+  status: string
+  url?: string
+  modifiedAt?: string
+  date?: string
+  localId?: string
+}
+
+export type PublishResultDto =
+  | { kind: 'published'; content: Content; url?: string }
+  | { kind: 'scheduled-remote'; content: Content }
+  | { kind: 'scheduled-local'; content: Content; warning: string }
+  | { kind: 'invalid'; issues: Issue[] }
+  | { kind: 'conflict'; local: Content; remoteModifiedAt: string; knownModifiedAt?: string }
+  | { kind: 'error'; message: string; step?: string }
+
+export interface CapabilitiesDto {
+  contentTypes: ContentType[]
+  taxonomies: boolean
+  remoteDrafts: boolean
+  scheduling: boolean
+  outputs: ('html' | 'blocks')[]
+  preview: boolean
+  pull: boolean
+}
+
+export interface ImportReportDto {
+  imported: { url: string; contentId: string; title: string }[]
+  toCheck: { url: string; reason: string }[]
+  missingImages: { page: string; src: string }[]
+  skipped: { url: string; reason: string }[]
+}
+
+export interface EditorApi {
+  project: {
+    current(): Promise<{ root: string; config: ProjectConfig } | null>
+    create(): Promise<{ root: string; config: ProjectConfig } | null>
+    open(): Promise<{ root: string; config: ProjectConfig } | null>
+    saveConfig(cfg: ProjectConfig): Promise<void>
+  }
+  contents: {
+    list(): Promise<Content[]>
+    get(id: string): Promise<Content>
+    save(c: Content, label?: string): Promise<Content>
+    autosave(c: Content): Promise<Content>
+    remove(id: string): Promise<void>
+    duplicate(id: string): Promise<Content>
+    versions(id: string): Promise<VersionInfo[]>
+    version(id: string, file: string): Promise<Content>
+    restore(id: string, file: string): Promise<Content>
+    exportJson(id: string): Promise<boolean>
+    importJson(): Promise<Content | null>
+    exportPdf(c: Content): Promise<boolean>
+    exportHtml(c: Content): Promise<boolean>
+    exportIcs(): Promise<boolean>
+    backup(): Promise<boolean>
+  }
+  taxonomies: {
+    list(): Promise<Taxonomy[]>
+    save(t: Taxonomy): Promise<Taxonomy>
+    remove(id: string): Promise<void>
+    merge(fromId: string, intoId: string): Promise<void>
+  }
+  media: {
+    list(): Promise<Media[]>
+    importDialog(folder?: string): Promise<{ imported: Media[]; errors: string[] }>
+    importPaths(paths: string[], folder?: string): Promise<{ imported: Media[]; errors: string[] }>
+    update(id: string, patch: Partial<Pick<Media, 'alt' | 'caption' | 'credit' | 'folder' | 'focalPoint'>>): Promise<Media>
+    replace(id: string): Promise<Media | null>
+    remove(id: string): Promise<void>
+    url(m: Media, format?: string): string
+  }
+  preview: {
+    render(c: Content, mode: 'template' | 'generic'): Promise<{ html: string; hasTemplate: boolean; url: string }>
+    captureTemplate(type: ContentType, url: string, selector?: string): Promise<{ ok: boolean; message: string }>
+    openNative(c: Content): Promise<{ ok: boolean; message: string; content?: Content }>
+  }
+  sites: {
+    setSecret(siteId: string, secret: string): Promise<void>
+    hasSecret(siteId: string): Promise<boolean>
+    test(siteId: string): Promise<{ ok: boolean; message: string; capabilities?: CapabilitiesDto }>
+    capabilities(): Promise<CapabilitiesDto | null>
+    listRemote(type: ContentType): Promise<RemoteItemDto[]>
+    pull(type: ContentType, remoteId: string): Promise<Content>
+  }
+  publish: {
+    run(req: { contentId: string; status: 'draft' | 'scheduled' | 'published'; publishAt?: string; force?: boolean }): Promise<PublishResultDto>
+    unpublish(contentId: string): Promise<{ ok: boolean; message: string; content?: Content }>
+  }
+  importer: {
+    discover(siteUrl: string): Promise<{ ok: boolean; urls: string[]; message?: string }>
+    run(opts: { urls: string[]; type: 'article' | 'page'; selector?: string }): Promise<{ ok: boolean; report?: ImportReportDto; message?: string }>
+  }
+  consent: {
+    list(): Promise<Record<string, 'allow' | 'deny'>>
+    forget(origin: string): Promise<void>
+  }
+  on(channel: 'progress' | 'scheduler', fn: (msg: string) => void): () => void
+}
+
+export type { SiteConfig }

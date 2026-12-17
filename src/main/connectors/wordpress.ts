@@ -1,0 +1,216 @@
+// Connecteur WordPress (lot 1) : API REST intégrée /wp-json/wp/v2/, authentification par mot de passe d'application.
+import { promises as fs } from 'node:fs'
+import type { Content, ContentStatus, ContentType, RemoteRef, Taxonomy } from '@shared/model'
+import type { Capabilities, Connector, ConnectorContext, MediaUpload, OutgoingContent, PulledContent, PushOptions, RemoteItem } from './types'
+import { ConnectorError, httpJson } from './types'
+
+export interface WordPressSettings {
+  /** URL du site, ex. https://www.exemple.fr */
+  baseUrl: string
+  username: string
+  /** Racine de l'API si elle n'est pas /wp-json (ex. https://site/?rest_route=). */
+  apiRoot?: string
+  /**
+   * Base REST du type de contenu « événement » (ex. une extension d'agenda qui expose un type personnalisé).
+   * [Hypothèse] Sans réglage, les événements ne sont pas publiables sur WordPress : à confirmer avec le client.
+   */
+  eventsRestBase?: string
+}
+
+interface WpPost {
+  id: number
+  link: string
+  slug: string
+  status: string
+  date_gmt: string
+  modified_gmt: string
+  title: { rendered: string; raw?: string }
+  content: { rendered: string; raw?: string }
+  excerpt?: { rendered: string; raw?: string }
+  categories?: number[]
+  tags?: number[]
+}
+
+const STATUS_TO_WP: Record<ContentStatus, string> = { draft: 'draft', scheduled: 'future', published: 'publish', archived: 'private' }
+const STATUS_FROM_WP: Record<string, ContentStatus> = { draft: 'draft', pending: 'draft', future: 'scheduled', publish: 'published', private: 'archived' }
+
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&quot;/g, '"').replace(/&apos;|&#039;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+}
+
+/** WordPress attend des dates GMT sans fuseau : 2026-12-17T21:00:00 */
+function toWpGmt(iso: string): string {
+  return new Date(iso).toISOString().slice(0, 19)
+}
+function fromWpGmt(s: string | undefined): string | undefined {
+  if (!s) return undefined
+  const d = new Date(s + 'Z')
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
+}
+
+export class WordPressConnector implements Connector {
+  private auth: string
+
+  constructor(
+    private settings: WordPressSettings,
+    appPassword: string,
+    private ctx: ConnectorContext
+  ) {
+    if (!settings.username || !appPassword) throw new ConnectorError('Identifiant ou mot de passe d’application manquant.')
+    this.auth = 'Basic ' + Buffer.from(`${settings.username}:${appPassword.replace(/\s+/g, '')}`).toString('base64')
+  }
+
+  describe(): Capabilities {
+    return {
+      contentTypes: this.settings.eventsRestBase ? ['article', 'page', 'event'] : ['article', 'page'],
+      taxonomies: true,
+      remoteDrafts: true,
+      scheduling: true,
+      outputs: ['html'],
+      preview: true,
+      pull: true
+    }
+  }
+
+  private url(path: string, query: Record<string, string | number | undefined> = {}): string {
+    const root = (this.settings.apiRoot || this.settings.baseUrl.replace(/\/+$/, '') + '/wp-json').replace(/\/+$/, '')
+    let u = `${root}/wp/v2${path}`
+    const qs = Object.entries(query)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+      .join('&')
+    if (qs) u += (u.includes('?') ? '&' : '?') + qs
+    return u
+  }
+
+  private base(type: ContentType): string {
+    if (type === 'article') return '/posts'
+    if (type === 'page') return '/pages'
+    if (this.settings.eventsRestBase) return '/' + this.settings.eventsRestBase.replace(/^\/+/, '')
+    throw new ConnectorError("Ce site WordPress n'a pas de type « événement » configuré (réglage « Base REST des événements »).")
+  }
+
+  private req<T>(url: string, init: RequestInit & { step?: string } = {}) {
+    return httpJson<T>(this.ctx, url, { ...init, headers: { Authorization: this.auth, Accept: 'application/json', ...(init.headers ?? {}) } })
+  }
+
+  async connect() {
+    const { data } = await this.req<{ name: string; slug: string }>(this.url('/users/me', { context: 'edit' }), { step: 'Connexion' })
+    return { account: data.name || data.slug }
+  }
+
+  async listRemote(type: ContentType, opts: { status?: ContentStatus | 'any'; search?: string } = {}): Promise<RemoteItem[]> {
+    const items: RemoteItem[] = []
+    const status = !opts.status || opts.status === 'any' ? 'publish,future,draft,pending,private' : STATUS_TO_WP[opts.status]
+    for (let page = 1; page <= 50; page++) {
+      const { data, headers } = await this.req<WpPost[]>(
+        this.url(this.base(type), { per_page: 100, page, status, search: opts.search, context: 'edit', _fields: 'id,link,status,title,modified_gmt,date_gmt' }),
+        { step: 'Liste des contenus du site' }
+      )
+      for (const p of data) {
+        items.push({
+          id: String(p.id), type, title: decodeEntities(p.title.raw ?? p.title.rendered), status: STATUS_FROM_WP[p.status] ?? 'draft',
+          url: p.link, modifiedAt: fromWpGmt(p.modified_gmt), date: fromWpGmt(p.date_gmt)
+        })
+      }
+      const totalPages = Number(headers.get('x-wp-totalpages') ?? '1')
+      if (page >= totalPages) break
+    }
+    return items
+  }
+
+  async pull(type: ContentType, id: string): Promise<PulledContent> {
+    const { data: p } = await this.req<WpPost>(this.url(`${this.base(type)}/${id}`, { context: 'edit' }), { step: 'Récupération' })
+    return {
+      id: String(p.id), type, title: decodeEntities(p.title.raw ?? p.title.rendered), slug: p.slug,
+      html: p.content.rendered, status: STATUS_FROM_WP[p.status] ?? 'draft',
+      excerpt: p.excerpt ? decodeEntities((p.excerpt.raw ?? p.excerpt.rendered).replace(/<[^>]*>/g, '').trim()) : undefined,
+      date: fromWpGmt(p.date_gmt), modifiedAt: fromWpGmt(p.modified_gmt), url: p.link,
+      categoryRemoteIds: p.categories?.map(String), tagRemoteIds: p.tags?.map(String)
+    }
+  }
+
+  async uploadMedia(file: MediaUpload): Promise<RemoteRef> {
+    const body = await fs.readFile(file.path)
+    const safeName = file.fileName.replace(/[^\w.-]+/g, '-')
+    const { data } = await this.req<{ id: number; source_url: string; modified_gmt: string }>(this.url('/media'), {
+      method: 'POST',
+      step: `Envoi du média ${file.fileName}`,
+      headers: { 'Content-Type': file.mime, 'Content-Disposition': `attachment; filename="${safeName}"` },
+      body
+    })
+    await this.req(this.url(`/media/${data.id}`), {
+      method: 'POST',
+      step: `Texte alternatif de ${file.fileName}`,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ alt_text: file.alt, caption: file.caption ?? '' })
+    })
+    return { id: String(data.id), url: data.source_url, modifiedAt: fromWpGmt(data.modified_gmt), hash: file.sha256 }
+  }
+
+  async upsertTaxonomy(term: Taxonomy): Promise<RemoteRef> {
+    const path = term.kind === 'category' ? '/categories' : '/tags'
+    const step = `${term.kind === 'category' ? 'Catégorie' : 'Tag'} « ${term.name} »`
+    if (term.remote?.id) return term.remote
+    const { data: found } = await this.req<{ id: number; link: string }[]>(this.url(path, { slug: term.slug }), { step })
+    if (found.length) return { id: String(found[0].id), url: found[0].link }
+    const body: Record<string, unknown> = { name: term.name, slug: term.slug, description: term.description ?? '' }
+    const { data } = await this.req<{ id: number; link: string }>(this.url(path), {
+      method: 'POST', step, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    })
+    return { id: String(data.id), url: data.link }
+  }
+
+  async push(out: OutgoingContent, opts: PushOptions): Promise<RemoteRef> {
+    const c = out.content
+    const body: Record<string, unknown> = {
+      title: c.title,
+      slug: c.slug,
+      content: out.html,
+      status: STATUS_TO_WP[opts.status]
+    }
+    if (opts.status === 'scheduled') {
+      if (!opts.publishAt) throw new ConnectorError('Date de programmation manquante.', 'Publication')
+      body.date_gmt = toWpGmt(opts.publishAt)
+    }
+    if (c.type === 'article') {
+      body.excerpt = c.excerpt
+      body.categories = out.remoteCategoryIds.map(Number)
+      body.tags = out.remoteTagIds.map(Number)
+      if (out.remoteCoverId) body.featured_media = Number(out.remoteCoverId)
+    }
+    if (c.type === 'page' && out.remoteParentId) body.parent = Number(out.remoteParentId)
+    const path = c.remote?.id ? `${this.base(c.type)}/${c.remote.id}` : this.base(c.type)
+    const { data } = await this.req<WpPost>(this.url(path), {
+      method: 'POST', step: 'Envoi du contenu', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    })
+    return { id: String(data.id), url: data.link, modifiedAt: fromWpGmt(data.modified_gmt), publishedAt: fromWpGmt(data.date_gmt) }
+  }
+
+  async previewUrl(content: Content): Promise<string | undefined> {
+    if (!content.remote?.id) return undefined
+    const { data } = await this.req<WpPost>(this.url(`${this.base(content.type)}/${content.remote.id}`, { _fields: 'link,status' }))
+    if (data.status === 'publish') return data.link
+    // Lien d'aperçu WordPress : la personne doit être connectée au site dans son navigateur.
+    return data.link + (data.link.includes('?') ? '&' : '?') + 'preview=true'
+  }
+
+  async remoteModifiedAt(type: ContentType, id: string): Promise<string | undefined> {
+    const { data } = await this.req<WpPost>(this.url(`${this.base(type)}/${id}`, { context: 'edit', _fields: 'modified_gmt' }), { step: 'Vérification des modifications' })
+    return fromWpGmt(data.modified_gmt)
+  }
+
+  async unpublish(type: ContentType, id: string): Promise<void> {
+    await this.req(this.url(`${this.base(type)}/${id}`), {
+      method: 'POST', step: 'Dépublication', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'draft' })
+    })
+  }
+
+  async delete(type: ContentType, id: string): Promise<void> {
+    // Corbeille WordPress (récupérable côté site), pas de suppression définitive.
+    await this.req(this.url(`${this.base(type)}/${id}`), { method: 'DELETE', step: 'Suppression' })
+  }
+}

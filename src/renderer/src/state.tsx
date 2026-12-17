@@ -1,0 +1,121 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import type { Content, ContentType, Media, ProjectConfig, Taxonomy } from '@shared/model'
+import type { CapabilitiesDto } from '@shared/api'
+
+export const api = window.api
+
+export type View =
+  | { name: 'list'; type: ContentType }
+  | { name: 'edit'; id: string }
+  | { name: 'calendar' }
+  | { name: 'taxonomies' }
+  | { name: 'media' }
+  | { name: 'import' }
+  | { name: 'settings' }
+
+interface AppState {
+  root: string
+  config: ProjectConfig
+  contents: Content[]
+  taxonomies: Taxonomy[]
+  media: Media[]
+  caps: CapabilitiesDto | null
+  view: View
+  go(v: View): void
+  reload(): Promise<void>
+  saveConfig(cfg: ProjectConfig): Promise<void>
+  toast(msg: string, kind?: 'info' | 'error' | 'success'): void
+}
+
+const Ctx = createContext<AppState | null>(null)
+
+export function useApp(): AppState {
+  const v = useContext(Ctx)
+  if (!v) throw new Error('Contexte absent')
+  return v
+}
+
+export interface Toast {
+  id: number
+  msg: string
+  kind: 'info' | 'error' | 'success'
+}
+
+export function AppProvider({ project, children, onToasts }: { project: { root: string; config: ProjectConfig }; children: ReactNode; onToasts(fn: (l: Toast[]) => Toast[]): void }) {
+  const [config, setConfig] = useState(project.config)
+  const [contents, setContents] = useState<Content[]>([])
+  const [taxonomies, setTaxonomies] = useState<Taxonomy[]>([])
+  const [media, setMedia] = useState<Media[]>([])
+  const [caps, setCaps] = useState<CapabilitiesDto | null>(null)
+  const [view, setView] = useState<View>({ name: 'list', type: 'article' })
+
+  const toast = useCallback(
+    (msg: string, kind: 'info' | 'error' | 'success' = 'info') => {
+      const id = Date.now() + Math.random()
+      onToasts((l) => [...l, { id, msg, kind }])
+      setTimeout(() => onToasts((l) => l.filter((t) => t.id !== id)), kind === 'error' ? 9000 : 5000)
+    },
+    [onToasts]
+  )
+
+  const reload = useCallback(async () => {
+    const [c, t, m, k] = await Promise.all([api.contents.list(), api.taxonomies.list(), api.media.list(), api.sites.capabilities()])
+    setContents(c)
+    setTaxonomies(t)
+    setMedia(m)
+    setCaps(k)
+  }, [])
+
+  useEffect(() => {
+    void reload()
+    const off1 = api.on('scheduler', (m) => {
+      toast(m, m.startsWith('Échec') ? 'error' : 'success')
+      void reload()
+    })
+    return () => off1()
+  }, [reload, toast])
+
+  const saveConfig = useCallback(
+    async (cfg: ProjectConfig) => {
+      await api.project.saveConfig(cfg)
+      setConfig(cfg)
+      setCaps(await api.sites.capabilities())
+    },
+    []
+  )
+
+  return (
+    <Ctx.Provider value={{ root: project.root, config, contents, taxonomies, media, caps, view, go: setView, reload, saveConfig, toast }}>
+      {children}
+    </Ctx.Provider>
+  )
+}
+
+export const STATUS_LABELS: Record<string, string> = {
+  draft: 'Brouillon',
+  scheduled: 'Programmé',
+  published: 'Publié',
+  archived: 'Archivé'
+}
+
+export const TYPE_LABELS: Record<ContentType, { one: string; many: string }> = {
+  article: { one: 'Actualité', many: 'Actualités' },
+  page: { one: 'Page', many: 'Pages' },
+  event: { one: 'Événement', many: 'Agenda' }
+}
+
+export function fmtDate(iso?: string, withTime = true): string {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleString('fr-FR', withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' })
+}
+
+/** Valeur pour <input type="datetime-local"> à partir d'un ISO, en heure locale. */
+export function toLocalInput(iso?: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+export function fromLocalInput(v: string): string | undefined {
+  return v ? new Date(v).toISOString() : undefined
+}
