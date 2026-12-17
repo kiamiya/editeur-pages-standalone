@@ -121,7 +121,7 @@ export const TOOLS: ToolDescriptor[] = [
     fields: [
       {
         key: '', label: 'Paramétrage de l’API (routes, authentification, correspondance des champs)', kind: 'json',
-        help: 'Routes au format « MÉTHODE /chemin/{id} » ; menuRoute (facultative) reçoit le menu du site. Authentification : none, bearer, header (avec headerName), basic (avec username). Champs : title, slug, html, blocks, status, publishAt, excerpt, locale, categories, tags, coverId, coverUrl, seoTitle, seoDescription, seoImage, startAt, endAt, allDay, location, eventType, registrationUrl, parentId, inMenu, menuLabel, menuOrder, isHome.'
+        help: 'Routes au format « MÉTHODE /chemin/{id} » ; menuRoute (facultative) reçoit le menu du site. Authentification : none, bearer, header (avec headerName), basic (avec username). Champs : title, slug, html, blocks, status, publishAt, excerpt, locale, categories, tags, coverId, coverUrl, seoTitle, seoDescription, seoImage, startAt, endAt, allDay, location, eventType, registrationUrl, parentId, inMenu, menuLabel, menuOrder, isHome, date, categoryNames, categorySlugs, tagNames, tagSlugs.'
       }
     ]
   },

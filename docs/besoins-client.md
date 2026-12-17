@@ -18,7 +18,7 @@ L'onglet contient 15 tâches avec une priorité, sans détail technique. Les ré
 | B09 | Outil de mise en forme flexible (gras, taille de police, placement des images) | Forte | 1 | Fait |
 | B10 | Modifier les images et vidéos de la page d'accueil | Faible | 2 | Fait (branche `feat/lot2-formulaires-sections`) : page d’accueil à zones fixes (hypothèse H3) |
 | B11 | Définir les formats des multimédias pour uniformiser (ex. tous les logos à la même taille) | Forte | 1 | Fait |
-| B12 | Partage d'une actualité sur les réseaux sociaux et par mail | Faible | 2 | À faire (balises Open Graph déjà produites par l'export statique) |
-| B13 | Filtres dans les actualités (date, catégorie) | Moyenne | 2 | Données envoyées au CMS ; filtres affichés par le site |
+| B12 | Partage d'une actualité sur les réseaux sociaux et par mail | Faible | 2 | Fait (bloc « Partage » LinkedIn, Facebook, X, e-mail ; balises Open Graph complétées) |
+| B13 | Filtres dans les actualités (date, catégorie) | Moyenne | 2 | Fait (date, catégories et tags envoyés au CMS ; page « Actualités » filtrable pour l'export statique) |
 | B14 | Tags et mots-clés sur les articles / actualités | Moyenne | 2 | Fait en avance (tags, mots-clés SEO, fusion des doublons) |
 | B15 | Widgets d'édition : texte, icône, galerie et carrousel photo/vidéo, vidéos YouTube | Forte | 1 | Fait |

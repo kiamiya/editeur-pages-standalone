@@ -8,6 +8,7 @@ import { secretKeyOf, type Article, type Content, type ContentType, type EventCo
 import { formForSite, type FormDefinition } from '@shared/forms'
 import { buildMenuTree, type MenuNode } from '@shared/menu'
 import { BLOCKS_CSS, RUNTIME_JS, renderBlocks } from '@shared/blocks'
+import { isAbsoluteHttpUrl } from '@shared/share'
 import { eventsToIcs } from '@shared/ics'
 import { escapeHtml, newId } from '@shared/util'
 import type { PublishResultDto } from '@shared/api'
@@ -25,6 +26,7 @@ import { buildTemplate, fillTemplate, genericTemplate, loadTemplate, saveTemplat
 import { htmlToBlocks } from './importer/htmlToBlocks'
 import { SiteImporter, USER_AGENT } from './importer/siteImport'
 import { LocalScheduler } from './scheduler'
+import { writeStaticNewsIndex } from './staticNews'
 import { startAutoUpdate } from './updater'
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'edmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
@@ -94,6 +96,7 @@ async function wrapForStatic(out: OutgoingContent): Promise<string> {
   const tpl = (await loadTemplate(store, out.content.type)) ?? genericTemplate({ primary: cfg.theme.colors[0]?.value, fontFamily: cfg.theme.fontFamily })
   const og =
     `<meta name="description" content="${escapeHtml(out.seo.description)}">` +
+    shareHead(out) +
     `<meta property="og:title" content="${escapeHtml(out.seo.title)}">` +
     `<meta property="og:description" content="${escapeHtml(out.seo.description)}">` +
     (out.seo.imageUrl ? `<meta property="og:image" content="${escapeHtml(out.seo.imageUrl)}">` : '')
@@ -101,6 +104,33 @@ async function wrapForStatic(out: OutgoingContent): Promise<string> {
   if (out.content.type === 'event') body = eventHeader(out.content) + body
   const page = fillTemplate(tpl, out.content.title, body, { extraHead: og })
   return page.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(out.seo.title)}</title>`).replace(/<html[^>]*>/, `<html lang="${out.content.locale}">`)
+}
+
+/** Export statique : page « Actualités » avec filtres par catégorie et période (B13). */
+async function refreshStaticNews(site: SiteConfig, connector: Connector): Promise<void> {
+  if (!(connector instanceof StaticConnector)) return
+  const { store, library } = need()
+  const cfg = await store.getConfig()
+  const paths = (site.settings as { paths?: Partial<Record<ContentType, string>> }).paths
+  await writeStaticNewsIndex(
+    connector,
+    { contents: await store.listContents(), taxonomies: await store.listTaxonomies(), media: await library.list(), locale: cfg.multilingual ? cfg.defaultLocale : undefined, articlesPath: paths?.article },
+    async (title, body, extraHead) => {
+      const tpl = (await loadTemplate(store, 'page')) ?? genericTemplate({ primary: cfg.theme.colors[0]?.value, fontFamily: cfg.theme.fontFamily })
+      const page = fillTemplate(tpl, title, body, { extraHead })
+      return page.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`).replace(/<html[^>]*>/, `<html lang="${cfg.defaultLocale}">`)
+    }
+  )
+}
+
+/** Balises de partage (B12) : adresse canonique, type et carte large pour X. */
+function shareHead(out: OutgoingContent): string {
+  const url = isAbsoluteHttpUrl(out.pageUrl) ? out.pageUrl : undefined
+  return (
+    (url ? `<link rel="canonical" href="${escapeHtml(url)}"><meta property="og:url" content="${escapeHtml(url)}">` : '') +
+    `<meta property="og:type" content="${out.content.type === 'article' ? 'article' : 'website'}">` +
+    `<meta name="twitter:card" content="${out.seo.imageUrl ? 'summary_large_image' : 'summary'}">`
+  )
 }
 
 function eventHeader(e: EventContent): string {
@@ -123,6 +153,9 @@ async function renderPreview(c: Content, mode: 'template' | 'generic') {
   const cfg = await store.getConfig()
   const media = await library.list()
   const ctx = localRenderContext(media, (m, f) => mediaUrl(m.id, f, m.sha256.slice(0, 8)), await store.listForms())
+  // Partage (B12) : adresse publiée si connue, sinon celle du site, pour que les liens s'affichent dans l'aperçu.
+  const site = cfg.sites.find((x) => x.id === cfg.activeSiteId) ?? cfg.sites[0]
+  ctx.page = { title: c.title, url: c.remote?.url || site?.baseUrl }
   let body = renderBlocks(c.blocks, ctx)
   if (c.type === 'article' && c.coverMediaId) {
     const cover = ctx.resolveMedia(c.coverMediaId, 'une')
@@ -163,7 +196,9 @@ async function setProject(s: ProjectStore) {
     },
     unpublish: async (id) => {
       const { site } = await activeSite()
-      const c = await new Publisher(s, library!, site, await connectorFor(site)).unpublish(id)
+      const connector = await connectorFor(site)
+      const c = await new Publisher(s, library!, site, connector).unpublish(id)
+      if (c.type === 'article') await refreshStaticNews(site, connector)
       send('scheduler', `Dépublication programmée effectuée : ${c.title}`)
     },
     onError: (id, e) => send('scheduler', `Échec de la publication programmée (${id}) : ${e.message}`)
@@ -184,6 +219,7 @@ async function doPublish(req: { contentId: string; status: 'draft' | 'scheduled'
       const events = (await store.listContents()).filter((c): c is EventContent => c.type === 'event' && c.status === 'published')
       await connector.writeFile('agenda/agenda.ics', eventsToIcs(events))
     }
+    if (r.kind === 'published' && r.content.type === 'article') await refreshStaticNews(site, connector)
     return r
   } catch (e) {
     const err = e as ConnectorError
@@ -447,7 +483,9 @@ function registerIpc() {
   h('publish:unpublish', async (id: string) => {
     try {
       const { site } = await activeSite()
-      const c = await new Publisher(need().store, need().library, site, await connectorFor(site)).unpublish(id)
+      const connector = await connectorFor(site)
+      const c = await new Publisher(need().store, need().library, site, connector).unpublish(id)
+      if (c.type === 'article') await refreshStaticNews(site, connector)
       return { ok: true, message: 'Contenu retiré du site (repassé en brouillon).', content: c }
     } catch (e) {
       return { ok: false, message: (e as Error).message }

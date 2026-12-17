@@ -56,6 +56,18 @@ export interface OutgoingContent {
   /** Page d'accueil du site (B10). */
   isHome?: boolean
   seo: { title: string; description: string; imageUrl?: string }
+  /** Adresse publique du contenu quand elle est connue (balises de partage, B12). */
+  pageUrl?: string
+  /** Catégories et tags lisibles, pour les filtres du site (B13). */
+  terms?: { categories: OutgoingTerm[]; tags: OutgoingTerm[] }
+  /** Date de publication retenue (ISO), pour le filtre par date (B13). */
+  date?: string
+}
+
+export interface OutgoingTerm {
+  id: string
+  name: string
+  slug: string
 }
 
 /** Entrée du menu du site (B05), dans l'ordre d'affichage. */

@@ -1,6 +1,8 @@
 // Modèle de données de l'éditeur : format du dossier de projet ET format d'échange avec les connecteurs.
 // Voir « Architecture et contrat d'API v2 », section Modèle de données.
 
+import type { ShareProps } from './share'
+
 export type ContentStatus = 'draft' | 'scheduled' | 'published' | 'archived'
 export type ContentType = 'article' | 'page' | 'event'
 
@@ -37,6 +39,7 @@ export type BlockType =
   | 'quote'
   | 'cta'
   | 'form'
+  | 'share'
 
 export interface BlockBase<T extends BlockType, P> {
   id: string
@@ -78,6 +81,8 @@ export type ColumnsBlock = BlockBase<'columns', { count: 2 | 3 }>
 export type SectionBlock = BlockBase<'section', { background?: string; zone?: string }>
 /** Insère un formulaire conçu dans l'éditeur (B07). */
 export type FormBlock = BlockBase<'form', { formId: string }>
+/** Partage social (B12). */
+export type ShareBlock = BlockBase<'share', ShareProps>
 
 export type Block =
   | RichTextBlock
@@ -93,6 +98,7 @@ export type Block =
   | ColumnsBlock
   | SectionBlock
   | FormBlock
+  | ShareBlock
 
 // ---------- Contenus ----------
 
