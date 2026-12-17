@@ -8,6 +8,9 @@ import { StaticConnector, type SftpLike, type StaticSettings } from './static'
 import { JoomlaConnector, type JoomlaSettings } from './joomla'
 import { DrupalConnector, type DrupalSettings } from './drupal'
 import { createHeadlessConnector, type HeadlessSettings } from './headless'
+import { ShopifyConnector, type ShopifySettings } from './shopify'
+import { WixConnector, type WixSettings } from './wix'
+import { WebflowConnector, type WebflowSettings } from './webflow'
 
 export interface ConnectorDeps {
   ctx: ConnectorContext
@@ -41,8 +44,15 @@ export function createConnector(site: SiteConfig, deps: ConnectorDeps): Connecto
       return new DrupalConnector({ auth: 'basic', baseUrl: site.baseUrl, ...(site.settings as Partial<DrupalSettings>) } as DrupalSettings, deps.secret ?? '', deps.ctx)
     case 'headless':
       return createHeadlessConnector({ platform: 'strapi', baseUrl: site.baseUrl, ...(site.settings as Partial<HeadlessSettings>) } as HeadlessSettings, deps.secret ?? '', deps.ctx)
+    case 'shopify':
+      return new ShopifyConnector({ baseUrl: site.baseUrl, ...(site.settings as Partial<ShopifySettings>) }, deps.secret ?? '', deps.ctx)
+    case 'wix':
+      return new WixConnector({ baseUrl: site.baseUrl, ...(site.settings as Partial<WixSettings>) } as WixSettings, deps.secret ?? '', deps.ctx)
+    case 'webflow':
+      return new WebflowConnector({ baseUrl: site.baseUrl, collections: {}, ...(site.settings as Partial<WebflowSettings>) } as WebflowSettings, deps.secret ?? '', deps.ctx)
     default: {
       const tool = toolFor(site.connector)
+      if (tool.availability === 'indisponible') throw new ConnectorError(`${tool.label} : publication impossible. ${tool.description}`)
       throw new ConnectorError(
         `${tool.label} : connecteur ${AVAILABILITY_LABELS[tool.availability].toLowerCase()}. Votre configuration et vos identifiants sont enregistrés ; la publication sera possible dès qu’il sera livré.`
       )

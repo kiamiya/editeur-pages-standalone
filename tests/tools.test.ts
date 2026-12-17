@@ -20,10 +20,10 @@ const outEvent = (e: EventContent): OutgoingContent => ({ content: e, html: '<p>
 const site = (patch: Partial<SiteConfig>): SiteConfig => ({ id: 's1', name: 'S', baseUrl: 'https://site.fr', connector: 'wordpress', output: 'html', settings: {}, ...patch })
 
 describe('catalogue des outils', () => {
-  it('décrit chaque outil une seule fois, avec WordPress, REST, export statique, Joomla, Drupal et headless disponibles', () => {
+  it('décrit chaque outil une seule fois, avec les connecteurs livrés marqués disponibles', () => {
     expect(new Set(TOOLS.map((t) => t.kind)).size).toBe(TOOLS.length)
-    expect(TOOLS.filter((t) => t.availability === 'disponible').map((t) => t.kind).sort()).toEqual(['drupal', 'headless', 'joomla', 'rest', 'static', 'wordpress'])
-    for (const k of ['shopify', 'wix', 'webflow', 'squarespace'] as const) expect(isAvailable(k)).toBe(false)
+    expect(TOOLS.filter((t) => t.availability === 'disponible').map((t) => t.kind).sort()).toEqual(['drupal', 'headless', 'joomla', 'rest', 'shopify', 'static', 'webflow', 'wix', 'wordpress'])
+    expect(isAvailable('squarespace')).toBe(false)
   })
 
   it('ne déclare aucun champ de secret dans les réglages', () => {
@@ -55,8 +55,9 @@ describe('catalogue des outils', () => {
     expect(secretKeyOf({ id: 's9', secretKey: 'ancienne' })).toBe('ancienne')
   })
 
-  it('accepte la configuration d’un outil prévu mais refuse d’y publier, avec un message clair', () => {
-    expect(() => createConnector(site({ connector: 'shopify' }), { ctx: { fetch }, secret: 'x', wrap: async () => '' })).toThrow(/Shopify.*prévu au lot 3.*enregistrés/)
+  it('signale qu’un outil sans API de publication (Squarespace) ne peut pas recevoir de contenus', () => {
+    expect(toolFor('squarespace').availability).toBe('indisponible')
+    expect(() => createConnector(site({ connector: 'squarespace' }), { ctx: { fetch }, secret: undefined, wrap: async () => '' })).toThrow(/Squarespace : publication impossible/)
   })
 
   it('n’active le SFTP de l’export statique que si la case est cochée', () => {

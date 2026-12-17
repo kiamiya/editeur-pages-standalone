@@ -159,7 +159,7 @@ export function Tools() {
                       <span className={`status ${t.availability === 'disponible' ? 'published' : 'scheduled'}`}>{AVAILABILITY_LABELS[t.availability]}</span>
                     </div>
                     <p className="muted small">{t.description}</p>
-                    <button onClick={() => plug(t)} disabled={!!editing}>
+                    <button onClick={() => plug(t)} disabled={!!editing || t.availability === 'indisponible'}>
                       {t.availability === 'disponible' ? 'Brancher' : 'Préparer le branchement'}
                     </button>
                   </div>
@@ -192,7 +192,9 @@ function ToolForm({ initial, isNew, onSave, onTest, onCancel, check }: { initial
         </h2>
         <span className={`status ${tool.availability === 'disponible' ? 'published' : 'scheduled'}`}>{AVAILABILITY_LABELS[tool.availability]}</span>
       </div>
-      {tool.availability !== 'disponible' && (
+      {tool.availability === 'indisponible' ? (
+        <p className="warn">{tool.description}</p>
+      ) : tool.availability !== 'disponible' && (
         <p className="warn">Connecteur {AVAILABILITY_LABELS[tool.availability].toLowerCase()}. Vous pouvez enregistrer la configuration dès maintenant ; la publication et le test arriveront avec le connecteur.</p>
       )}
       <div className="row">
