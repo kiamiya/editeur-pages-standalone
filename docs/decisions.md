@@ -1,0 +1,41 @@
+# Journal des décisions
+
+Décisions prises par Kia pendant le cadrage et le lancement, le 17 décembre 2026. Les détails sont dans `docs/specs/`.
+
+## Produit
+
+| Sujet | Décision |
+|---|---|
+| Nature | Éditeur de pages **générique**, façon back-office WordPress, non lié à la technologie du site client |
+| Forme | **Application de bureau Windows** (10 et 11), installée sur le poste de chaque utilisateur, sans serveur hébergé par le projet |
+| Utilisateurs | **Aucun rôle ni circuit de validation** : chaque utilisateur peut tout faire ; les droits sont ceux de son compte sur le site cible |
+| Rendu | Prévisualisation **fidèle** au site cible ; s'inspirer des modèles du marché et laisser le client choisir (HTML ou blocs, langues, connecteur) |
+| Langues | Monolingue ou multilingue au choix de l'utilisateur |
+| Versions | 10 dernières versions de chaque contenu |
+| Calendrier | Les deux sens : agenda public (événements) **et** calendrier éditorial interne |
+
+## Technique
+
+| Sujet | Décision |
+|---|---|
+| Stack | **Electron + React + TypeScript** (choisi par Kia le 17/12, plutôt que Tauri) |
+| Connecteurs lot 1 | WordPress, API REST générique, export statique |
+| Connecteurs lot 2 | Joomla, Drupal, CMS headless |
+| Connecteurs lot 3 | Shopify, Wix, Webflow (API Wix et Squarespace à vérifier) |
+| Travail à plusieurs | Le **CMS du site cible est la référence commune** pour les brouillons partagés (brouillon distant + récupération). Pour le REST générique et l'export statique, partage par fichier **.json** |
+| Programmation | Déléguée au CMS quand il sait le faire ; sinon publication **seulement si l'éditeur est ouvert** à l'heure prévue (accepté) |
+
+## Contenus et données
+
+| Sujet | Décision |
+|---|---|
+| Formulaires | Envoi par e-mail à une adresse définie ; **aucune réponse stockée ni exportée** par l'éditeur ; anti-robot invisible ; pas de pièce jointe |
+| Médias | **20 Mo max** par fichier ; hébergement **hors projet** (sur le site cible) |
+| Vidéos | YouTube et Vimeo seulement, **chargées au clic** (aucun cookie avant) |
+| Analyse du site existant | Uniquement **après autorisation de l'utilisateur à chaque fois**, avec option « Se souvenir de ma réponse » par site |
+| Hors périmètre | Réception et stockage des réponses aux formulaires, RGPD de ces réponses, consentement cookies, redirections : à la charge du site |
+
+## Organisation
+
+- Dépôt privé `kiamiya/editeur-pages-standalone`, livraison par pull request.
+- L'accès GitHub de Claude dans le cloud ne voit pas le compte `kiamiya`, et l'exécution à distance sur le PC de Kia est désactivée pour l'organisation : le code est livré en bundle Git avec un script PowerShell que Kia lance sur son poste (`gh` déjà connecté).

@@ -4,7 +4,7 @@ Application de bureau Windows pour composer des actualités, pages et événemen
 
 Pas de serveur central, pas de rôles : chaque poste a l’application, et le CMS du site sert de référence commune pour les brouillons partagés.
 
-Spécifications : cahier des charges V2, architecture et contrat d’API v2, questions et décisions client (Claude Docs du projet).
+Contexte complet du projet (spécifications, décisions, état d’avancement) : voir `CLAUDE.md` et le dossier `docs/`.
 
 ## Démarrer
 
