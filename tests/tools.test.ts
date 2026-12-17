@@ -20,10 +20,10 @@ const outEvent = (e: EventContent): OutgoingContent => ({ content: e, html: '<p>
 const site = (patch: Partial<SiteConfig>): SiteConfig => ({ id: 's1', name: 'S', baseUrl: 'https://site.fr', connector: 'wordpress', output: 'html', settings: {}, ...patch })
 
 describe('catalogue des outils', () => {
-  it('décrit chaque outil une seule fois, avec WordPress, REST et export statique disponibles', () => {
+  it('décrit chaque outil une seule fois, avec WordPress, REST, export statique, Joomla, Drupal et headless disponibles', () => {
     expect(new Set(TOOLS.map((t) => t.kind)).size).toBe(TOOLS.length)
-    expect(TOOLS.filter((t) => t.availability === 'disponible').map((t) => t.kind).sort()).toEqual(['rest', 'static', 'wordpress'])
-    for (const k of ['joomla', 'drupal', 'headless', 'shopify', 'wix', 'webflow', 'squarespace'] as const) expect(isAvailable(k)).toBe(false)
+    expect(TOOLS.filter((t) => t.availability === 'disponible').map((t) => t.kind).sort()).toEqual(['drupal', 'headless', 'joomla', 'rest', 'static', 'wordpress'])
+    for (const k of ['shopify', 'wix', 'webflow', 'squarespace'] as const) expect(isAvailable(k)).toBe(false)
   })
 
   it('ne déclare aucun champ de secret dans les réglages', () => {

@@ -30,6 +30,17 @@ Les 9 besoins de priorité forte (B01, B02, B03, B04, B06, B08, B09, B11, B15) :
 - **Agenda sur WordPress** : au choix dans le panneau, The Events Calendar (API native) ou toute autre extension dont le type est exposé à l’API (Events Manager, Modern Events Calendar, ACF…), avec la correspondance de ses champs de date, lieu, journée entière et inscription, et le format des dates. Publication, récupération, mise à jour, dépublication. L’ancien réglage « Base REST des événements » est repris.
 - Vérifié dans le cloud (Linux) : 57 tests, typage et build passent. **Pas encore vérifié** : l’écran sous Windows, et The Events Calendar sur un site réel.
 
+## En cours : connecteurs Joomla, Drupal, CMS headless et dépôt Git (branche `feat/lot2-connecteurs`, sur `feat/panneau-outils`)
+
+- **Joomla 4 et 5** (`joomla.ts`) : API Web, jeton d'API ; articles, catégories, tags, images (`/media/files`) ; pages = articles d'une catégorie dédiée ; brouillons partagés et programmation par `publish_up` ; suppression vers la corbeille.
+- **Drupal 10 et 11** (`drupal.ts`) : JSON:API du cœur, Basic ou jeton OAuth ; nœuds par type, alias d'URL, taxonomies, images envoyées dans le champ image ; événements si un type et ses champs date sont indiqués. Pas de programmation côté site (module scheduler absent du cœur) : programmation locale.
+- **CMS headless** (`headless.ts`) : Strapi 5, Directus et Contentful (API de gestion) ; collections et noms de champs paramétrables ; envoi en HTML ou en blocs JSON ; médias dans le stockage du CMS.
+- **Dépôt Git de l'export statique** (`git.ts`) : le dossier de génération devient un dépôt ; récupération des publications des autres postes, un commit par publication, envoi sur la branche choisie. Utilise Git for Windows et son gestionnaire d'identifiants : aucun jeton Git dans l'éditeur.
+- Champs de configuration décrits dans le catalogue du panneau ; ces outils passent « disponibles ».
+- Tests : faux serveurs pour chaque API, vrai Git avec un dépôt distant local pour l'export.
+
+**À vérifier sur de vrais sites** : point d'accès médias de Joomla, paramètre `status` de l'API REST de Strapi 5 ; Strapi ne permet pas de dépublier par l'API REST (message explicite).
+
 ## Questions ouvertes
 
 1. **API Wix et Squarespace** : à vérifier avant de figer le lot 3.
