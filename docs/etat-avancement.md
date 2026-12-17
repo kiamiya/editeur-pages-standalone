@@ -68,6 +68,17 @@ Détail et spécification HTML pour le site : `docs/lot2-formulaires-sections-ac
 2. **Menu WordPress** : le compte de publication a-t-il le droit de modifier les menus et la page d’accueil (rôle administrateur ou « gérer les options ») ?
 3. **Page d’accueil** : les trois zones retenues (bandeau, trois mises en avant, carrousel) correspondent-elles à la future maquette ? Sinon, fournir la liste des zones (hypothèse H3).
 
+## En cours : lot 2, partage social (B12) et filtres des actualités (B13) (branche `feat/lot2-partage-filtres`, après les formulaires)
+
+- **B12, bloc « Partage »** : liens LinkedIn, Facebook, X et e-mail, au choix par bloc, avec un libellé modifiable. Simples liens, sans script ni bouton tiers : aucun cookie avant le clic, rien n'est publié sur les comptes du client.
+- À la première publication, l'adresse publique n'est connue qu'après l'envoi : l'éditeur renvoie alors le contenu une fois pour compléter les liens. Sans adresse (aperçu hors site), le bloc reste masqué et le script des blocs le complète avec l'adresse de la page.
+- Export statique : balises `canonical`, `og:url`, `og:type` et `twitter:card` ajoutées aux balises Open Graph existantes.
+- **B13, filtres** : la date de publication et les noms et slugs des catégories et tags sont envoyés au CMS. REST générique : nouveaux champs `date`, `categoryNames`, `categorySlugs`, `tagNames`, `tagSlugs`, listés dans l'aide du panneau de configuration.
+- Export statique : page `actualites/index.html` régénérée à chaque publication ou dépublication d'une actualité, avec filtres par catégorie et par mois, lisible sans script ; filtres repris dans l'adresse (`?categorie=…&periode=AAAA-MM`) pour partager une vue filtrée ; index `actualites/index.json` réutilisable (page d'accueil, autre site).
+- Vérifié dans le cloud (Linux) : 53 tests (10 nouveaux), typage et build passent.
+
+**Hypothèses** : périodes calculées à l'heure de Paris ; en multilingue, la page « Actualités » ne liste que la langue par défaut ; WordPress affiche ses propres archives par catégorie et par date (rien à générer).
+
 ## Questions ouvertes
 
 1. **API Wix et Squarespace** : à vérifier avant de figer le lot 3.

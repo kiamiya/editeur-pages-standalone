@@ -5,7 +5,8 @@ import type { Block, Content, ContentStatus, Media, MediaFormat, ProjectConfig, 
 import { mapBlocks, renderBlocks, validateContent, type Issue, type RenderContext, type ResolvedMedia } from '@shared/blocks'
 import { stableHash, stripHtml, suggestDescription } from '@shared/util'
 import { formForSite, type FormDefinition } from '@shared/forms'
-import type { Connector, OutgoingContent } from './connectors/types'
+import { isAbsoluteHttpUrl } from '@shared/share'
+import type { Connector, OutgoingContent, OutgoingTerm } from './connectors/types'
 import { ConnectorError } from './connectors/types'
 import type { MediaLibrary } from './media/library'
 import type { ProjectStore } from './project/store'
@@ -125,11 +126,12 @@ export class Publisher {
     const urls = await this.uploadMedia(content, mediaList, cfg)
 
     // 5. Catégories et tags
-    const { categoryIds, tagIds } = await this.syncTaxonomies(content)
+    const { categoryIds, tagIds, terms } = await this.syncTaxonomies(content)
 
     // 6. Contenu
     const remoteCtx: RenderContext = {
       resolveForm: (id) => forms.find((f) => f.id === id),
+      page: { title: content.title, url: content.remote?.url },
       resolveMedia: (id, format) => {
         const m = mediaList.find((x) => x.id === id)
         if (!m) return undefined
@@ -163,10 +165,23 @@ export class Publisher {
         title: content.seo.title || content.title,
         description: content.seo.description || suggestDescription(content.type === 'article' && content.excerpt ? content.excerpt : stripHtml(html)),
         imageUrl: content.seo.shareImageId ? urls.get(`${content.seo.shareImageId}|une`) : out_cover(content, urls)
-      }
+      },
+      pageUrl: content.remote?.url,
+      terms,
+      date: req.publishAt ?? content.publishAt ?? content.remote?.publishedAt ?? new Date().toISOString()
     }
     this.log('Envoi du contenu')
-    const ref = await this.connector.push(out, { status: effectiveStatus, publishAt: req.publishAt ?? content.publishAt })
+    const pushOpts = { status: effectiveStatus, publishAt: req.publishAt ?? content.publishAt }
+    let ref = await this.connector.push(out, pushOpts)
+
+    // Partage (B12) : à la première publication, l'adresse publique n'est connue qu'après l'envoi.
+    // On renvoie alors le contenu une fois, avec des liens de partage complets.
+    if (effectiveStatus === 'published' && hasShareBlock(content.blocks) && !isAbsoluteHttpUrl(content.remote?.url) && isAbsoluteHttpUrl(ref.url)) {
+      this.log('Ajout de l’adresse aux liens de partage')
+      remoteCtx.page = { title: content.title, url: ref.url }
+      const again: OutgoingContent = { ...out, content: { ...content, remote: { ...content.remote, ...ref } }, html: renderBlocks(content.blocks, remoteCtx), pageUrl: ref.url }
+      ref = { ...ref, ...(await this.connector.push(again, pushOpts)) }
+    }
 
     const saved = await this.store.saveContent(
       { ...content, status: effectiveStatus, publishAt: req.publishAt ?? content.publishAt, remote: { ...ref, hash: publishHash(content) } },
@@ -210,8 +225,8 @@ export class Publisher {
     return urls
   }
 
-  private async syncTaxonomies(content: Content): Promise<{ categoryIds: string[]; tagIds: string[] }> {
-    if (content.type === 'page') return { categoryIds: [], tagIds: [] }
+  private async syncTaxonomies(content: Content): Promise<{ categoryIds: string[]; tagIds: string[]; terms: { categories: OutgoingTerm[]; tags: OutgoingTerm[] } }> {
+    if (content.type === 'page') return { categoryIds: [], tagIds: [], terms: { categories: [], tags: [] } }
     const all = await this.store.listTaxonomies()
     const wanted = [...content.categoryIds, ...(content.type === 'article' ? content.tagIds : [])]
     const result = new Map<string, string>()
@@ -228,10 +243,14 @@ export class Publisher {
       result.set(id, ref.id)
     }
     if (changed) await this.store.saveTaxonomies(all as Taxonomy[])
-    return {
-      categoryIds: content.categoryIds.map((id) => result.get(id)).filter((x): x is string => !!x),
-      tagIds: content.type === 'article' ? content.tagIds.map((id) => result.get(id)).filter((x): x is string => !!x) : []
+    const term = (id: string): OutgoingTerm | undefined => {
+      const t = all.find((x) => x.id === id)
+      const rid = result.get(id)
+      return t && rid ? { id: rid, name: t.name, slug: t.slug } : undefined
     }
+    const categories = content.categoryIds.map(term).filter((x): x is OutgoingTerm => !!x)
+    const tags = content.type === 'article' ? content.tagIds.map(term).filter((x): x is OutgoingTerm => !!x) : []
+    return { categoryIds: categories.map((t) => t.id), tagIds: tags.map((t) => t.id), terms: { categories, tags } }
   }
 
   async unpublish(contentId: string): Promise<Content> {
@@ -239,6 +258,10 @@ export class Publisher {
     if (c.remote?.id) await this.connector.unpublish(c.type, c.remote.id)
     return this.store.saveContent({ ...c, status: 'draft', unpublishAt: undefined }, { label: 'Dépublié' })
   }
+}
+
+function hasShareBlock(blocks: Block[]): boolean {
+  return blocks.some((b) => b.type === 'share' || (!!b.children && hasShareBlock(b.children)))
 }
 
 function out_cover(content: Content, urls: Map<string, string>): string | undefined {

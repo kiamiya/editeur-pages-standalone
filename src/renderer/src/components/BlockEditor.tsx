@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import type { Block, BlockType, CarouselItem } from '@shared/model'
 import { BLOCK_DEFINITIONS, ICONS, parseVideoUrl } from '@shared/blocks'
+import { SHARE_NETWORKS, type ShareNetwork } from '@shared/share'
 import { newId } from '@shared/util'
 import { api, useApp } from '../state'
 import { MediaPicker } from './MediaPicker'
@@ -361,6 +362,23 @@ export function BlockFields({ block: b, onChange, setPicker }: { block: Block; o
           <button className="link" onClick={() => go({ name: 'forms' })}>
             {forms.length ? 'Gérer les formulaires' : 'Créer un formulaire'}
           </button>
+        </div>
+      )
+    }
+    case 'share': {
+      const toggle = (id: ShareNetwork, on: boolean) =>
+        set({ networks: SHARE_NETWORKS.map((n) => n.id).filter((k) => (k === id ? on : b.props.networks.includes(k))) })
+      return (
+        <div className="fields">
+          <div className="row" role="group" aria-label="Réseaux proposés">
+            {SHARE_NETWORKS.map((n) => (
+              <label key={n.id}>
+                <input type="checkbox" checked={b.props.networks.includes(n.id)} onChange={(e) => toggle(n.id, e.target.checked)} /> {n.label}
+              </label>
+            ))}
+          </div>
+          <input value={b.props.label ?? ''} onChange={(e) => set({ label: e.target.value })} placeholder="Texte affiché (par défaut : Partager)" />
+          <p className="muted">Simples liens : aucun cookie n'est déposé avant le clic du visiteur. Rien n'est publié sur les comptes du client.</p>
         </div>
       )
     }

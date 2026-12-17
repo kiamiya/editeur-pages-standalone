@@ -5,6 +5,7 @@
 import type { Block, BlockType, CarouselItem, Content } from './model'
 import { escapeAttr, escapeHtml, formatBytes, newId, safeUrl } from './util'
 import { FORMS_CSS, FORMS_RUNTIME_JS, renderForm, validateForm, type FormDefinition } from './forms'
+import { renderShare, SHARE_CSS, SHARE_RUNTIME_JS, type SharePage } from './share'
 
 export interface ResolvedMedia {
   src: string
@@ -22,6 +23,8 @@ export interface RenderContext {
   resolveMedia(mediaId: string, format?: string): ResolvedMedia | undefined
   /** Formulaires du projet (B07). Absent : les blocs « Formulaire » ne sont pas rendus. */
   resolveForm?(formId: string): FormDefinition | undefined
+  /** Page en cours de rendu : sert aux liens de partage (B12). */
+  page?: SharePage
 }
 
 export interface BlockDefinition {
@@ -57,7 +60,8 @@ export const BLOCK_DEFINITIONS: BlockDefinition[] = [
     })
   },
   { type: 'file', label: 'Document téléchargeable', needs: ['B04'], create: () => ({ id: newId('b'), type: 'file', props: { mediaId: '' } }) },
-  { type: 'form', label: 'Formulaire', needs: ['B07'], create: () => ({ id: newId('b'), type: 'form', props: { formId: '' } }) }
+  { type: 'form', label: 'Formulaire', needs: ['B07'], create: () => ({ id: newId('b'), type: 'form', props: { formId: '' } }) },
+  { type: 'share', label: 'Partage (réseaux sociaux, e-mail)', needs: ['B12'], create: () => ({ id: newId('b'), type: 'share', props: { networks: ['linkedin', 'facebook', 'x', 'email'] } }) }
 ]
 
 /** Bibliothèque d'icônes intégrée (SVG 24×24, trait). Extensible. */
@@ -217,6 +221,8 @@ export function renderBlock(block: Block, ctx: RenderContext): string {
       const f = ctx.resolveForm?.(block.props.formId)
       return f ? renderForm(f) : ''
     }
+    case 'share':
+      return renderShare(block.props, ctx.page)
   }
 }
 
@@ -327,6 +333,9 @@ export function validateContent(content: Content, ctx: RenderContext): Issue[] {
           }
           break
         }
+        case 'share':
+          if (b.props.networks.length === 0) issues.push({ level: 'warning', message: 'Partage : aucun réseau choisi, le bloc ne sera pas affiché.', blockId: b.id })
+          break
       }
       if (b.children) walk(b.children)
     }
@@ -362,7 +371,7 @@ export const BLOCKS_CSS = `
 .ed-btn{display:inline-block;padding:.6em 1.2em;border-radius:4px;text-decoration:none}
 .ed-btn--primary{background:var(--ed-primary,#1d4ed8);color:#fff}.ed-btn--secondary{border:2px solid var(--ed-primary,#1d4ed8);color:var(--ed-primary,#1d4ed8)}
 .ed-file__meta{opacity:.7;font-size:.875em}
-` + FORMS_CSS
+` + FORMS_CSS + SHARE_CSS
 
 /** Script d'exécution : vidéos chargées au clic et carrousels. Aucune dépendance, aucun cookie. */
 export const RUNTIME_JS = `
@@ -383,4 +392,4 @@ document.querySelectorAll('.ed-carousel').forEach(function(c){
 });
 ${FORMS_RUNTIME_JS}
 })();
-`
+` + SHARE_RUNTIME_JS

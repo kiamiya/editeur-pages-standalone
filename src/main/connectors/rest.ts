@@ -56,6 +56,8 @@ export type OutgoingField =
   | 'categories' | 'tags' | 'coverId' | 'coverUrl' | 'seoTitle' | 'seoDescription' | 'seoImage'
   | 'startAt' | 'endAt' | 'allDay' | 'location' | 'eventType' | 'registrationUrl' | 'parentId'
   | 'inMenu' | 'menuLabel' | 'menuOrder' | 'isHome'
+  // Filtres du site (B13) : date retenue, noms et slugs lisibles des catégories et tags.
+  | 'date' | 'categoryNames' | 'categorySlugs' | 'tagNames' | 'tagSlugs'
 
 export function getPath(obj: unknown, path: string | undefined): unknown {
   if (!path) return obj
@@ -222,6 +224,11 @@ export class RestConnector implements Connector {
     if (c.type === 'event') Object.assign(values, { startAt: c.startAt, endAt: c.endAt, allDay: c.allDay, location: c.location, eventType: c.eventType, registrationUrl: c.registrationUrl, categories: out.remoteCategoryIds })
     if (c.type === 'page')
       Object.assign(values, { parentId: out.remoteParentId, inMenu: out.menu?.show ?? false, menuLabel: out.menu?.label, menuOrder: out.menu?.order, isHome: out.isHome ?? false })
+    if (c.type !== 'page') {
+      const cats = out.terms?.categories ?? []
+      const tags = c.type === 'article' ? (out.terms?.tags ?? []) : []
+      Object.assign(values, { date: out.date, categoryNames: cats.map((t) => t.name), categorySlugs: cats.map((t) => t.slug), tagNames: tags.map((t) => t.name), tagSlugs: tags.map((t) => t.slug) })
+    }
     const body: Record<string, unknown> = {}
     for (const [field, target] of Object.entries(this.s.fieldMap)) {
       const v = values[field as OutgoingField]
