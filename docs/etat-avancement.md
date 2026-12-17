@@ -21,7 +21,7 @@ Les 9 besoins de priorité forte (B01, B02, B03, B04, B06, B08, B09, B11, B15) :
 - GitHub Actions (`.github/workflows/build-windows.yml`) : tests, typage et installeur Windows à chaque push sur `main` et chaque PR ; un tag `v*` crée une release brouillon que Kia publie pour la diffuser.
 - `src/main/updater.ts` (electron-updater) : vérification au démarrage puis toutes les 6 heures, proposition de redémarrer.
 
-## En cours : panneau « Outils connectés » (branche `feat/panneau-outils`)
+## Fait : panneau « Outils connectés » (PR #3, fusionnée)
 
 - **Panneau de configuration** (`src/renderer/src/views/Tools.tsx`, menu « Configuration › Outils connectés ») : l’utilisateur y branche et configure tous ses outils. Liste des outils branchés (adresse, identifiant enregistré ou non, dernier test, « Publie ici »), catalogue par famille (CMS, headless, boutiques, créateurs de sites, API, fichiers), formulaire construit depuis la description de l’outil, test de connexion sans enregistrer d’abord, retrait de l’outil.
 - **Catalogue** (`src/shared/catalog.ts`) : WordPress, API REST, export statique (dossier et SFTP) disponibles ; Joomla, Drupal, CMS headless (lot 2), Shopify, Wix, Webflow, Squarespace (lot 3) déjà configurables avec leurs identifiants, publication refusée avec un message clair tant que le connecteur n’est pas livré. Un nouveau connecteur s’ajoute en complétant son entrée et un `case` dans `createConnector`.
@@ -30,7 +30,7 @@ Les 9 besoins de priorité forte (B01, B02, B03, B04, B06, B08, B09, B11, B15) :
 - **Agenda sur WordPress** : au choix dans le panneau, The Events Calendar (API native) ou toute autre extension dont le type est exposé à l’API (Events Manager, Modern Events Calendar, ACF…), avec la correspondance de ses champs de date, lieu, journée entière et inscription, et le format des dates. Publication, récupération, mise à jour, dépublication. L’ancien réglage « Base REST des événements » est repris.
 - Vérifié dans le cloud (Linux) : 57 tests, typage et build passent. **Pas encore vérifié** : l’écran sous Windows, et The Events Calendar sur un site réel.
 
-## En cours : connecteurs Joomla, Drupal, CMS headless et dépôt Git (branche `feat/lot2-connecteurs`, sur `feat/panneau-outils`)
+## Fait : connecteurs Joomla, Drupal, CMS headless et dépôt Git (PR #4, fusionnée)
 
 - **Joomla 4 et 5** (`joomla.ts`) : API Web, jeton d'API ; articles, catégories, tags, images (`/media/files`) ; pages = articles d'une catégorie dédiée ; brouillons partagés et programmation par `publish_up` ; suppression vers la corbeille.
 - **Drupal 10 et 11** (`drupal.ts`) : JSON:API du cœur, Basic ou jeton OAuth ; nœuds par type, alias d'URL, taxonomies, images envoyées dans le champ image ; événements si un type et ses champs date sont indiqués. Pas de programmation côté site (module scheduler absent du cœur) : programmation locale.
@@ -41,9 +41,9 @@ Les 9 besoins de priorité forte (B01, B02, B03, B04, B06, B08, B09, B11, B15) :
 
 **À vérifier sur de vrais sites** : point d'accès médias de Joomla, paramètre `status` de l'API REST de Strapi 5 ; Strapi ne permet pas de dépublier par l'API REST (message explicite).
 
-## En cours : lot 3, connecteurs Shopify, Wix et Webflow (branche `feat/lot3-connecteurs`, sur `feat/lot2-connecteurs`)
+## Fait : lot 3, connecteurs Shopify, Wix et Webflow (PR #5, fusionnée)
 
-API vérifiées dans la documentation des éditeurs le 17/12/2026. Répond à la question ouverte « API Wix et Squarespace ».
+API vérifiées dans la documentation des éditeurs le 17/12/2026 : la question « API Wix et Squarespace » est close (Wix : blog seulement ; Squarespace : aucune API de publication).
 
 - **Shopify** (`src/main/connectors/shopify.ts`) : articles de blog et pages par l'Admin API **GraphQL** (version 2026-10 ; l'API REST est « héritée »). Deux accès : application du Dev Dashboard (ID client en réglage, secret client au coffre, jeton de 24 h obtenu automatiquement) ou jeton `shpat_…` d'une application personnalisée existante (Shopify n'en laisse plus créer dans l'admin). Brouillon, publication et programmation (`publishDate`) gérés par la boutique ; médias par envoi temporaire + `fileCreate` ; titre et description SEO par les métachamps `global`. Catégories et tags deviennent des tags Shopify. Pas d'événements.
 - **Wix** (`src/main/connectors/wix.ts`) : articles du blog seulement (API Draft Posts v3). Wix n'ouvre pas ses pages statiques à l'écriture par API. Clé d'API + identifiant du site + identifiant du membre auteur (exigé par l'API). Le HTML est converti au format Ricos par l'API de Wix (10 000 caractères par appel : découpage entre blocs). Brouillon, publication, programmation, catégories, tags, image de une, SEO.
@@ -53,7 +53,7 @@ API vérifiées dans la documentation des éditeurs le 17/12/2026. Répond à la
 
 **Pas encore vérifié** : publication réelle sur une boutique Shopify, un site Wix et un site Webflow de test (besoin d'accès). Le format exact des balises SEO envoyées à Wix (`seoData`) est à confirmer à ce moment-là.
 
-## En cours : lot 2, formulaires, sections et page d’accueil (branche `feat/lot2-formulaires-sections`, sur les connecteurs du lot 3)
+## Fait : lot 2, formulaires, sections et page d’accueil (PR #6, fusionnée)
 
 Détail et spécification HTML pour le site : `docs/lot2-formulaires-sections-accueil.md`.
 
@@ -68,7 +68,7 @@ Détail et spécification HTML pour le site : `docs/lot2-formulaires-sections-ac
 2. **Menu WordPress** : le compte de publication a-t-il le droit de modifier les menus et la page d’accueil (rôle administrateur ou « gérer les options ») ?
 3. **Page d’accueil** : les trois zones retenues (bandeau, trois mises en avant, carrousel) correspondent-elles à la future maquette ? Sinon, fournir la liste des zones (hypothèse H3).
 
-## En cours : lot 2, partage social (B12) et filtres des actualités (B13) (branche `feat/lot2-partage-filtres`, après les formulaires)
+## Fait : lot 2, partage social (B12) et filtres des actualités (B13) (PR #7, fusionnée)
 
 - **B12, bloc « Partage »** : liens LinkedIn, Facebook, X et e-mail, au choix par bloc, avec un libellé modifiable. Simples liens, sans script ni bouton tiers : aucun cookie avant le clic, rien n'est publié sur les comptes du client.
 - À la première publication, l'adresse publique n'est connue qu'après l'envoi : l'éditeur renvoie alors le contenu une fois pour compléter les liens. Sans adresse (aperçu hors site), le bloc reste masqué et le script des blocs le complète avec l'adresse de la page.
@@ -81,7 +81,7 @@ Détail et spécification HTML pour le site : `docs/lot2-formulaires-sections-ac
 
 ## Questions ouvertes
 
-1. **API Wix et Squarespace** : à vérifier avant de figer le lot 3.
+Les questions à poser au client sur le lot 2 (traitement des formulaires, droits du compte WordPress sur les menus et la page d’accueil, zones de la page d’accueil) sont listées dans la section formulaires ci-dessus. La question « API Wix et Squarespace » est close (voir lot 3).
 
 ## Points tranchés le 17/12
 
@@ -95,11 +95,11 @@ Détail et spécification HTML pour le site : `docs/lot2-formulaires-sections-ac
 
 ## Hypothèses retenues en attendant (voir README)
 
-Coffre des identifiants par DPAPI (`safeStorage`) ; champs SEO non envoyés à WordPress ; script des blocs (`RUNTIME_JS`) à charger par le site ; dépôt Git de l'export statique non développé ; formats de The Events Calendar à vérifier sur un site réel.
+Coffre des identifiants par DPAPI (`safeStorage`) ; champs SEO non envoyés à WordPress ; script des blocs (`RUNTIME_JS`) à charger par le site ; formats de The Events Calendar à vérifier sur un site réel.
 
 ## Prochaines étapes
 
-1. Kia teste la V1 et le panneau « Outils connectés » sous Windows ; fusion de la PR du panneau.
+1. Kia teste sous Windows l’installeur de la CI (`main`) : panneau « Outils connectés », formulaires, sections, page d’accueil, partage et filtres.
 2. Premier tag `v0.1.0` pour une release.
-3. Lot 2 : formulaires (B07), nouvelle section avec menu (B05), page d'accueil (B10), partage social (B12), filtres (B13) ; connecteurs Joomla, Drupal, headless (leur entrée du catalogue est prête) ; dépôt Git pour l'export statique.
-4. Lot 3 : connecteurs Shopify, Wix, Webflow.
+3. Essais de publication réels sur des sites de test : The Events Calendar, Joomla, Strapi 5, Shopify, Wix, Webflow (accès à obtenir).
+4. Réponses du client aux questions du lot 2.

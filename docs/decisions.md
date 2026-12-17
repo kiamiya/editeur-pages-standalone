@@ -21,7 +21,7 @@ Décisions prises par Kia pendant le cadrage et le lancement, le 17 décembre 20
 | Stack | **Electron + React + TypeScript** (choisi par Kia le 17/12, plutôt que Tauri) |
 | Connecteurs lot 1 | WordPress, API REST générique, export statique |
 | Connecteurs lot 2 | Joomla, Drupal, CMS headless |
-| Connecteurs lot 3 | Shopify, Wix, Webflow (API Wix et Squarespace à vérifier) |
+| Connecteurs lot 3 | Shopify, Wix (articles de blog seulement), Webflow. Squarespace : aucune API de publication, marqué indisponible (vérifié le 17/12) |
 | Travail à plusieurs | Le **CMS du site cible est la référence commune** pour les brouillons partagés (brouillon distant + récupération). Pour le REST générique et l'export statique, partage par fichier **.json** |
 | Configuration des outils | Un **panneau « Outils connectés »** où l’utilisateur branche et configure tous ses outils : WordPress, API REST, dossier et SFTP, puis Joomla, Drupal, headless, Shopify, Wix, Webflow, Squarespace. Les outils prévus se configurent déjà. Identifiants dans le coffre DPAPI du poste, jamais dans le projet (17/12) |
 | Agenda sur WordPress | Pas d’extension imposée : The Events Calendar par son API, ou toute extension à type personnalisé exposé à l’API, réglable dans le panneau (17/12) |
