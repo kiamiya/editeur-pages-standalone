@@ -7,7 +7,7 @@ import { api, useApp } from '../state'
 import { MediaPicker } from './MediaPicker'
 import { RichText } from './RichText'
 
-type Picker = { kind: 'image' | 'document'; multiple?: boolean; onPick(ids: string[]): void } | null
+export type Picker = { kind: 'image' | 'document'; multiple?: boolean; onPick(ids: string[]): void } | null
 
 function cloneWithNewIds(b: Block): Block {
   return { ...structuredClone(b), id: newId('b'), children: b.children?.map(cloneWithNewIds) }
@@ -127,8 +127,8 @@ function MediaThumb({ id, format }: { id: string; format?: string }) {
   return <img className="thumb" src={api.media.url(m, format ?? 'vignette')} alt={m.alt} />
 }
 
-function BlockFields({ block: b, onChange, setPicker }: { block: Block; onChange(b: Block): void; setPicker(p: Picker): void }) {
-  const { media, config } = useApp()
+export function BlockFields({ block: b, onChange, setPicker }: { block: Block; onChange(b: Block): void; setPicker(p: Picker): void }) {
+  const { media, config, forms, go } = useApp()
   const set = <P,>(patch: Partial<P>) => onChange({ ...b, props: { ...b.props, ...patch } } as Block)
   const formats = config.mediaFormats
 
@@ -345,5 +345,24 @@ function BlockFields({ block: b, onChange, setPicker }: { block: Block; onChange
     }
     case 'section':
       return null
+    case 'form': {
+      const f = forms.find((x) => x.id === b.props.formId)
+      return (
+        <div className="row">
+          <select className="grow" value={b.props.formId} onChange={(e) => set({ formId: e.target.value })} aria-label="Formulaire">
+            <option value="">Choisir un formulaire…</option>
+            {forms.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+          {f && <span className="muted small">{f.fields.length} champ(s), réponses envoyées à {f.recipient || '(adresse à renseigner)'}</span>}
+          <button className="link" onClick={() => go({ name: 'forms' })}>
+            {forms.length ? 'Gérer les formulaires' : 'Créer un formulaire'}
+          </button>
+        </div>
+      )
+    }
   }
 }

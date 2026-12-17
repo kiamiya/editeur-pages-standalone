@@ -4,6 +4,7 @@
 
 import type { Block, BlockType, CarouselItem, Content } from './model'
 import { escapeAttr, escapeHtml, formatBytes, newId, safeUrl } from './util'
+import { FORMS_CSS, FORMS_RUNTIME_JS, renderForm, validateForm, type FormDefinition } from './forms'
 
 export interface ResolvedMedia {
   src: string
@@ -19,6 +20,8 @@ export interface ResolvedMedia {
 
 export interface RenderContext {
   resolveMedia(mediaId: string, format?: string): ResolvedMedia | undefined
+  /** Formulaires du projet (B07). Absent : les blocs « Formulaire » ne sont pas rendus. */
+  resolveForm?(formId: string): FormDefinition | undefined
 }
 
 export interface BlockDefinition {
@@ -53,7 +56,8 @@ export const BLOCK_DEFINITIONS: BlockDefinition[] = [
       ]
     })
   },
-  { type: 'file', label: 'Document téléchargeable', needs: ['B04'], create: () => ({ id: newId('b'), type: 'file', props: { mediaId: '' } }) }
+  { type: 'file', label: 'Document téléchargeable', needs: ['B04'], create: () => ({ id: newId('b'), type: 'file', props: { mediaId: '' } }) },
+  { type: 'form', label: 'Formulaire', needs: ['B07'], create: () => ({ id: newId('b'), type: 'form', props: { formId: '' } }) }
 ]
 
 /** Bibliothèque d'icônes intégrée (SVG 24×24, trait). Extensible. */
@@ -167,7 +171,7 @@ export function renderBlock(block: Block, ctx: RenderContext): string {
       return `<ul class="ed-gallery ed-cols-${block.props.columns}">${items.join('')}</ul>`
     }
     case 'carousel': {
-      const slides = block.props.items.map((it) => renderCarouselItem(it, ctx, 'galerie')).join('')
+      const slides = block.props.items.map((it) => renderCarouselItem(it, ctx, block.props.format ?? 'galerie')).join('')
       const auto = block.props.autoplay ? ` data-autoplay="${(block.props.interval ?? 5) * 1000}"` : ''
       return (
         `<div class="ed-carousel" role="region" aria-roledescription="carrousel" aria-label="Carrousel"${auto}>` +
@@ -198,12 +202,20 @@ export function renderBlock(block: Block, ctx: RenderContext): string {
       return `<figure class="ed-quote"><blockquote><p>${escapeHtml(block.props.text)}</p></blockquote>${who ? `<figcaption>${who}</figcaption>` : ''}</figure>`
     }
     case 'cta':
+      // Bouton facultatif (zones de la page d'accueil) : sans libellé, rien n'est affiché.
+      if (!block.props.label.trim()) return ''
       return `<p class="ed-cta"><a class="ed-btn ed-btn--${block.props.style}" href="${escapeAttr(safeUrl(block.props.href))}">${escapeHtml(block.props.label)}</a></p>`
     case 'columns':
       return `<div class="ed-columns ed-cols-${block.props.count}">${(block.children ?? []).map((c) => renderBlock(c, ctx)).join('')}</div>`
     case 'section': {
       const bg = block.props.background ? ` style="background:${escapeAttr(block.props.background)}"` : ''
+      if (block.props.zone)
+        return `<section class="ed-section ed-home-${escapeAttr(block.props.zone)}" data-zone="${escapeAttr(block.props.zone)}"${bg}>${renderBlocks(block.children ?? [], ctx)}</section>`
       return `<div class="ed-section"${bg}>${renderBlocks(block.children ?? [], ctx)}</div>`
+    }
+    case 'form': {
+      const f = ctx.resolveForm?.(block.props.formId)
+      return f ? renderForm(f) : ''
     }
   }
 }
@@ -250,6 +262,8 @@ export function validateContent(content: Content, ctx: RenderContext): Issue[] {
     issues.push({ level: 'warning', message: 'Aucune catégorie : choisissez une catégorie principale.' })
   if (content.type === 'event' && content.endAt < content.startAt)
     issues.push({ level: 'error', message: "La fin de l'événement est avant son début." })
+  if (content.type === 'page' && content.parentId === content.id)
+    issues.push({ level: 'error', message: 'Une page ne peut pas être sa propre page parente.' })
   if (content.status === 'scheduled' && !content.publishAt)
     issues.push({ level: 'error', message: 'Choisissez une date de publication programmée.' })
 
@@ -281,6 +295,7 @@ export function validateContent(content: Content, ctx: RenderContext): Issue[] {
           b.props.mediaIds.forEach((id) => checkAlt(id, b.id))
           break
         case 'carousel':
+          if (b.props.items.length === 0) issues.push({ level: 'warning', message: 'Carrousel vide : ajoutez une photo ou une vidéo.', blockId: b.id })
           b.props.items.forEach((it) => {
             if (it.kind === 'image' && it.mediaId) checkAlt(it.mediaId, b.id)
             if (it.kind === 'video' && !parseVideoUrl(it.url ?? ''))
@@ -296,8 +311,22 @@ export function validateContent(content: Content, ctx: RenderContext): Issue[] {
             issues.push({ level: 'error', message: 'Document non choisi.', blockId: b.id })
           break
         case 'cta':
-          if (!b.props.href.trim()) issues.push({ level: 'error', message: 'Bouton sans lien.', blockId: b.id })
+          if (b.props.label.trim() && !b.props.href.trim()) issues.push({ level: 'error', message: 'Bouton sans lien.', blockId: b.id })
           break
+        case 'form': {
+          if (!b.props.formId) {
+            issues.push({ level: 'error', message: 'Formulaire non choisi.', blockId: b.id })
+            break
+          }
+          if (!ctx.resolveForm) break
+          const f = ctx.resolveForm(b.props.formId)
+          if (!f) issues.push({ level: 'error', message: 'Formulaire introuvable : il a peut-être été supprimé.', blockId: b.id })
+          else {
+            const errs = validateForm(f).filter((i) => i.level === 'error')
+            if (errs.length) issues.push({ level: 'error', message: `Formulaire « ${f.name} » incomplet : ${errs.map((i) => i.message).join(' ')}`, blockId: b.id })
+          }
+          break
+        }
       }
       if (b.children) walk(b.children)
     }
@@ -333,7 +362,7 @@ export const BLOCKS_CSS = `
 .ed-btn{display:inline-block;padding:.6em 1.2em;border-radius:4px;text-decoration:none}
 .ed-btn--primary{background:var(--ed-primary,#1d4ed8);color:#fff}.ed-btn--secondary{border:2px solid var(--ed-primary,#1d4ed8);color:var(--ed-primary,#1d4ed8)}
 .ed-file__meta{opacity:.7;font-size:.875em}
-`
+` + FORMS_CSS
 
 /** Script d'exécution : vidéos chargées au clic et carrousels. Aucune dépendance, aucun cookie. */
 export const RUNTIME_JS = `
@@ -352,5 +381,6 @@ document.querySelectorAll('.ed-carousel').forEach(function(c){
   c.querySelector('.ed-carousel__next').onclick=function(){go(i+1)};
   var d=+c.getAttribute('data-autoplay'); if(d&&n>1){var h=setInterval(function(){go(i+1)},d);c.addEventListener('mouseenter',function(){clearInterval(h)});}
 });
+${FORMS_RUNTIME_JS}
 })();
 `

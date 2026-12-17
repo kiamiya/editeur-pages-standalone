@@ -22,6 +22,8 @@ const api: EditorApi & { pathForFile(f: File): string; openExternal(url: string)
   importer: { discover: inv('importer:discover'), run: inv('importer:run') } as EditorApi['importer'],
   consent: { list: inv('consent:list'), forget: inv('consent:forget') } as EditorApi['consent'],
   pickPath: inv('dialog:pickPath') as EditorApi['pickPath'],
+  forms: { list: inv('forms:list'), save: inv('forms:save'), remove: inv('forms:remove'), usage: inv('forms:usage'), exportJson: inv('forms:exportJson') } as EditorApi['forms'],
+  menu: { siteMenus: inv('menu:siteMenus'), sync: inv('menu:sync') } as EditorApi['menu'],
   on(channel, fn) {
     const listener = (_e: unknown, msg: string) => fn(msg)
     ipcRenderer.on(channel, listener)

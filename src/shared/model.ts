@@ -36,6 +36,7 @@ export type BlockType =
   | 'file'
   | 'quote'
   | 'cta'
+  | 'form'
 
 export interface BlockBase<T extends BlockType, P> {
   id: string
@@ -65,14 +66,18 @@ export interface CarouselItem {
   url?: string
   caption?: string
 }
-export type CarouselBlock = BlockBase<'carousel', { items: CarouselItem[]; autoplay: boolean; interval?: number }>
+/** format : format imposé des images (« galerie » par défaut, « bandeau » sur la page d'accueil). */
+export type CarouselBlock = BlockBase<'carousel', { items: CarouselItem[]; autoplay: boolean; interval?: number; format?: string }>
 export type EmbedBlock = BlockBase<'embed', { url: string; title?: string; caption?: string }>
 export type IconBlock = BlockBase<'icon', { icon: string; text?: string }>
 export type FileBlock = BlockBase<'file', { mediaId: string; label?: string }>
 export type QuoteBlock = BlockBase<'quote', { text: string; author?: string; role?: string }>
 export type CtaBlock = BlockBase<'cta', { label: string; href: string; style: 'primary' | 'secondary' }>
 export type ColumnsBlock = BlockBase<'columns', { count: 2 | 3 }>
-export type SectionBlock = BlockBase<'section', { background?: string }>
+/** zone : zone fixe de la page d'accueil (B10), absente pour une section ordinaire. */
+export type SectionBlock = BlockBase<'section', { background?: string; zone?: string }>
+/** Insère un formulaire conçu dans l'éditeur (B07). */
+export type FormBlock = BlockBase<'form', { formId: string }>
 
 export type Block =
   | RichTextBlock
@@ -87,6 +92,7 @@ export type Block =
   | CtaBlock
   | ColumnsBlock
   | SectionBlock
+  | FormBlock
 
 // ---------- Contenus ----------
 
@@ -122,9 +128,21 @@ export interface Article extends ContentBase {
   blocks: Block[]
 }
 
+/** Place d'une page dans la navigation du site (B05). */
+export interface PageMenu {
+  show: boolean
+  /** Libellé dans le menu, s'il diffère du titre. */
+  label?: string
+  /** Ordre parmi les pages de même niveau (croissant). */
+  order?: number
+}
+
 export interface Page extends ContentBase {
   type: 'page'
   parentId?: string
+  menu?: PageMenu
+  /** Page d'accueil (B10) : zones fixes, seuls médias et textes sont modifiables. */
+  home?: boolean
   blocks: Block[]
 }
 

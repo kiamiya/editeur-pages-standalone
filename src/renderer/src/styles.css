@@ -137,6 +137,29 @@ input.h4 { font-size: 1.1rem; font-weight: 600; }
 .columns-edit.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
 .column { border: 1px dashed var(--border); padding: .25rem; min-height: 60px; }
 
+/* Lot 2 : formulaires (B07), sections et menu (B05), page d'accueil (B10) */
+.home-zone h2 { margin-top: 0; }
+.home-field { margin: .75rem 0; }
+.home-field.has-issue { border-left: 3px solid #f0b849; padding-left: .5rem; }
+.home-field__label { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin-bottom: .25rem; }
+.home-field__label.strong { font-weight: 600; }
+.forms-layout { display: grid; grid-template-columns: 240px 1fr; gap: 1.25rem; align-items: start; }
+.forms-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.nav-like { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; background: #fff; border: 1px solid var(--border); }
+.nav-like.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.card.has-issue { border-color: #f0b849; }
+.form-preview .ed-form { display: flex; flex-direction: column; gap: .75em; max-width: 40em; }
+.form-preview .ed-form__field { display: flex; flex-direction: column; gap: .25em; margin: 0; }
+.form-preview .ed-form__check { flex-direction: row; align-items: center; gap: .5em; display: flex; }
+.form-preview .ed-form__group { border: 0; padding: 0; margin: 0; }
+.form-preview .ed-form__hp { display: none; }
+.form-preview .ed-form__note { font-size: .85rem; color: var(--muted); }
+.menu-tree { list-style: none; padding-left: 0; margin: 0; }
+.menu-tree .menu-tree { padding-left: 1.75rem; border-left: 1px dashed var(--border); margin-left: .5rem; }
+.menu-row { display: flex; align-items: center; gap: .5rem; padding: 6px 8px; background: #fff; border: 1px solid var(--border); margin: 3px 0; }
+.menu-row.hidden-in-menu { opacity: .7; background: #fafafa; }
+.menu-row input.menu-label { width: 180px; }
+
 .rt { border: 1px solid var(--border); }
 .toolbar { display: flex; gap: 2px; flex-wrap: wrap; padding: 4px; border-bottom: 1px solid var(--border); background: #fafafa; position: sticky; top: 0; z-index: 1; }
 .toolbar .tb { border-color: transparent; color: var(--text); padding: 2px 8px; background: none; }

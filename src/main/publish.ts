@@ -4,6 +4,7 @@
 import type { Block, Content, ContentStatus, Media, MediaFormat, ProjectConfig, SiteConfig, Taxonomy } from '@shared/model'
 import { mapBlocks, renderBlocks, validateContent, type Issue, type RenderContext, type ResolvedMedia } from '@shared/blocks'
 import { stableHash, stripHtml, suggestDescription } from '@shared/util'
+import { formForSite, type FormDefinition } from '@shared/forms'
 import type { Connector, OutgoingContent } from './connectors/types'
 import { ConnectorError } from './connectors/types'
 import type { MediaLibrary } from './media/library'
@@ -39,7 +40,7 @@ export function collectMediaUses(content: Content): MediaUse[] {
       if (b.type === 'image' && b.props.mediaId) uses.push({ mediaId: b.props.mediaId, format: b.props.format })
       if (b.type === 'file' && b.props.mediaId) uses.push({ mediaId: b.props.mediaId })
       if (b.type === 'gallery') b.props.mediaIds.forEach((id) => uses.push({ mediaId: id, format: b.props.format ?? 'galerie' }))
-      if (b.type === 'carousel') b.props.items.forEach((it) => it.mediaId && uses.push({ mediaId: it.mediaId, format: 'galerie' }))
+      if (b.type === 'carousel') b.props.items.forEach((it) => it.mediaId && uses.push({ mediaId: it.mediaId, format: b.props.format ?? 'galerie' }))
       if (b.children) walk(b.children)
     }
   }
@@ -61,9 +62,10 @@ export function publishHash(c: Content): string {
   return stableHash(rest)
 }
 
-export function localRenderContext(media: Media[], urlOf: (m: Media, format?: string) => string): RenderContext {
+export function localRenderContext(media: Media[], urlOf: (m: Media, format?: string) => string, forms: FormDefinition[] = []): RenderContext {
   const byId = new Map(media.map((m) => [m.id, m]))
   return {
+    resolveForm: (id) => forms.find((f) => f.id === id),
     resolveMedia(id, format) {
       const m = byId.get(id)
       if (!m) return undefined
@@ -85,13 +87,14 @@ export class Publisher {
     const cfg = await this.store.getConfig()
     let content = await this.store.getContent(req.contentId)
     const mediaList = await this.library.list()
+    const forms = await this.store.listForms()
     const caps = this.connector.describe()
 
     if (!caps.contentTypes.includes(content.type))
       throw new ConnectorError(`Le site « ${this.site.name} » n'accepte pas ce type de contenu.`, 'Préparation')
 
     // 1. Contrôles
-    const localCtx = localRenderContext(mediaList, (m) => m.file)
+    const localCtx = localRenderContext(mediaList, (m) => m.file, forms)
     const issues = validateContent({ ...content, status: req.status, publishAt: req.publishAt ?? content.publishAt }, localCtx)
     if (issues.some((i) => i.level === 'error')) return { kind: 'invalid', issues }
 
@@ -126,6 +129,7 @@ export class Publisher {
 
     // 6. Contenu
     const remoteCtx: RenderContext = {
+      resolveForm: (id) => forms.find((f) => f.id === id),
       resolveMedia: (id, format) => {
         const m = mediaList.find((x) => x.id === id)
         if (!m) return undefined
@@ -153,6 +157,8 @@ export class Publisher {
       remoteCoverId: content.type === 'article' && content.coverMediaId ? this.remoteMediaId(content.coverMediaId, 'une', mediaList) : undefined,
       remoteCoverUrl: content.type === 'article' && content.coverMediaId ? urls.get(`${content.coverMediaId}|une`) : undefined,
       remoteParentId,
+      menu: content.type === 'page' && content.menu ? { show: content.menu.show, label: content.menu.label?.trim() || content.title, order: content.menu.order } : undefined,
+      isHome: content.type === 'page' && !!content.home,
       seo: {
         title: content.seo.title || content.title,
         description: content.seo.description || suggestDescription(content.type === 'article' && content.excerpt ? content.excerpt : stripHtml(html)),
@@ -250,7 +256,12 @@ function withRemoteMedia(b: Block, ctx: RenderContext): Block {
     case 'gallery':
       return { ...b, props: { ...b.props, images: b.props.mediaIds.map((id) => ({ url: url(id, b.props.format ?? 'galerie'), alt: ctx.resolveMedia(id)?.alt })) } } as Block
     case 'carousel':
-      return { ...b, props: { ...b.props, items: b.props.items.map((it) => (it.mediaId ? { ...it, src: url(it.mediaId, 'galerie') } : it)) } } as Block
+      return { ...b, props: { ...b.props, items: b.props.items.map((it) => (it.mediaId ? { ...it, src: url(it.mediaId, b.props.format ?? 'galerie') } : it)) } } as Block
+    case 'form': {
+      // Définition complète (destinataire compris) pour le site qui affiche et traite le formulaire.
+      const f = ctx.resolveForm?.(b.props.formId)
+      return { ...b, props: { ...b.props, form: f ? formForSite(f) : undefined } } as Block
+    }
     default:
       return b
   }
