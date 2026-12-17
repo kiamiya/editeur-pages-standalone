@@ -1,8 +1,9 @@
 // Connecteur WordPress (lot 1) : API REST intégrée /wp-json/wp/v2/, authentification par mot de passe d'application.
 import { promises as fs } from 'node:fs'
-import type { Content, ContentStatus, ContentType, RemoteRef, Taxonomy } from '@shared/model'
+import type { Content, ContentStatus, ContentType, EventContent, RemoteRef, Taxonomy } from '@shared/model'
 import type { Capabilities, Connector, ConnectorContext, MediaUpload, OutgoingContent, PulledContent, PushOptions, RemoteItem } from './types'
 import { ConnectorError, httpJson } from './types'
+import { cptEventFields, cptMeta, defaultTimeZone, fromUtcDateTime, tecBody, tecEventFields, type TecEvent, type WpEventSettings } from './wpEvents'
 
 export interface WordPressSettings {
   /** URL du site, ex. https://www.exemple.fr */
@@ -10,10 +11,9 @@ export interface WordPressSettings {
   username: string
   /** Racine de l'API si elle n'est pas /wp-json (ex. https://site/?rest_route=). */
   apiRoot?: string
-  /**
-   * Base REST du type de contenu « événement » (ex. une extension d'agenda qui expose un type personnalisé).
-   * [Hypothèse] Sans réglage, les événements ne sont pas publiables sur WordPress : à confirmer avec le client.
-   */
+  /** Extension d'agenda qui fournit les événements (voir wpEvents.ts). */
+  events?: WpEventSettings
+  /** Ancien réglage (avant le panneau « Outils connectés ») : équivaut à events = { mode: 'cpt', restBase }. */
   eventsRestBase?: string
 }
 
@@ -29,6 +29,7 @@ interface WpPost {
   excerpt?: { rendered: string; raw?: string }
   categories?: number[]
   tags?: number[]
+  meta?: Record<string, unknown>
 }
 
 const STATUS_TO_WP: Record<ContentStatus, string> = { draft: 'draft', scheduled: 'future', published: 'publish', archived: 'private' }
@@ -53,6 +54,8 @@ function fromWpGmt(s: string | undefined): string | undefined {
 
 export class WordPressConnector implements Connector {
   private auth: string
+  private events: WpEventSettings
+  private tz: string
 
   constructor(
     private settings: WordPressSettings,
@@ -61,11 +64,26 @@ export class WordPressConnector implements Connector {
   ) {
     if (!settings.username || !appPassword) throw new ConnectorError('Identifiant ou mot de passe d’application manquant.')
     this.auth = 'Basic ' + Buffer.from(`${settings.username}:${appPassword.replace(/\s+/g, '')}`).toString('base64')
+    this.events = settings.events?.mode
+      ? settings.events
+      : settings.eventsRestBase
+        ? { mode: 'cpt', restBase: settings.eventsRestBase }
+        : { mode: 'none' }
+    this.tz = this.events.timeZone || defaultTimeZone()
+  }
+
+  private get eventMode() {
+    return this.events.mode ?? 'none'
+  }
+
+  /** Les événements passent par l'API de The Events Calendar. */
+  private tec(type: ContentType) {
+    return type === 'event' && this.eventMode === 'tec'
   }
 
   describe(): Capabilities {
     return {
-      contentTypes: this.settings.eventsRestBase ? ['article', 'page', 'event'] : ['article', 'page'],
+      contentTypes: this.eventMode === 'none' ? ['article', 'page'] : ['article', 'page', 'event'],
       taxonomies: true,
       remoteDrafts: true,
       scheduling: true,
@@ -75,9 +93,9 @@ export class WordPressConnector implements Connector {
     }
   }
 
-  private url(path: string, query: Record<string, string | number | undefined> = {}): string {
+  private url(path: string, query: Record<string, string | number | undefined> = {}, namespace = 'wp/v2'): string {
     const root = (this.settings.apiRoot || this.settings.baseUrl.replace(/\/+$/, '') + '/wp-json').replace(/\/+$/, '')
-    let u = `${root}/wp/v2${path}`
+    let u = `${root}/${namespace}${path}`
     const qs = Object.entries(query)
       .filter(([, v]) => v !== undefined)
       .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
@@ -89,8 +107,17 @@ export class WordPressConnector implements Connector {
   private base(type: ContentType): string {
     if (type === 'article') return '/posts'
     if (type === 'page') return '/pages'
-    if (this.settings.eventsRestBase) return '/' + this.settings.eventsRestBase.replace(/^\/+/, '')
-    throw new ConnectorError("Ce site WordPress n'a pas de type « événement » configuré (réglage « Base REST des événements »).")
+    if (this.eventMode === 'cpt' && this.events.restBase) return '/' + this.events.restBase.replace(/^\/+/, '')
+    throw new ConnectorError(
+      this.eventMode === 'cpt'
+        ? 'Base REST du type « événement » manquante (Outils connectés › WordPress › Extension d’agenda).'
+        : "Ce site WordPress n'a pas d'extension d'agenda configurée (Outils connectés › WordPress › Extension d’agenda)."
+    )
+  }
+
+  /** Adresse de l'API The Events Calendar. */
+  private tecUrl(path = '', query: Record<string, string | number | undefined> = {}) {
+    return this.url('/events' + path, query, 'tribe/events/v1')
   }
 
   private req<T>(url: string, init: RequestInit & { step?: string } = {}) {
@@ -103,6 +130,7 @@ export class WordPressConnector implements Connector {
   }
 
   async listRemote(type: ContentType, opts: { status?: ContentStatus | 'any'; search?: string } = {}): Promise<RemoteItem[]> {
+    if (this.tec(type)) return this.tecList(opts)
     const items: RemoteItem[] = []
     const status = !opts.status || opts.status === 'any' ? 'publish,future,draft,pending,private' : STATUS_TO_WP[opts.status]
     for (let page = 1; page <= 50; page++) {
@@ -123,8 +151,11 @@ export class WordPressConnector implements Connector {
   }
 
   async pull(type: ContentType, id: string): Promise<PulledContent> {
+    if (this.tec(type)) return this.tecPull(id)
     const { data: p } = await this.req<WpPost>(this.url(`${this.base(type)}/${id}`, { context: 'edit' }), { step: 'Récupération' })
+    const ev = type === 'event' ? cptEventFields(p.meta, this.events, this.tz) : undefined
     return {
+      event: ev?.startAt ? { startAt: ev.startAt, endAt: ev.endAt ?? ev.startAt, allDay: ev.allDay ?? false, location: ev.location, registrationUrl: ev.registrationUrl } : undefined,
       id: String(p.id), type, title: decodeEntities(p.title.raw ?? p.title.rendered), slug: p.slug,
       html: p.content.rendered, status: STATUS_FROM_WP[p.status] ?? 'draft',
       excerpt: p.excerpt ? decodeEntities((p.excerpt.raw ?? p.excerpt.rendered).replace(/<[^>]*>/g, '').trim()) : undefined,
@@ -166,6 +197,7 @@ export class WordPressConnector implements Connector {
 
   async push(out: OutgoingContent, opts: PushOptions): Promise<RemoteRef> {
     const c = out.content
+    if (c.type === 'event' && this.tec('event')) return this.tecPush(c, out, opts)
     const body: Record<string, unknown> = {
       title: c.title,
       slug: c.slug,
@@ -183,6 +215,10 @@ export class WordPressConnector implements Connector {
       if (out.remoteCoverId) body.featured_media = Number(out.remoteCoverId)
     }
     if (c.type === 'page' && out.remoteParentId) body.parent = Number(out.remoteParentId)
+    if (c.type === 'event') {
+      const meta = cptMeta(c, this.events, this.tz)
+      if (Object.keys(meta).length) body.meta = meta
+    }
     const path = c.remote?.id ? `${this.base(c.type)}/${c.remote.id}` : this.base(c.type)
     const { data } = await this.req<WpPost>(this.url(path), {
       method: 'POST', step: 'Envoi du contenu', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
@@ -192,6 +228,10 @@ export class WordPressConnector implements Connector {
 
   async previewUrl(content: Content): Promise<string | undefined> {
     if (!content.remote?.id) return undefined
+    if (this.tec(content.type)) {
+      const { data } = await this.req<TecEvent>(this.tecUrl(`/${content.remote.id}`))
+      return data.status === 'publish' ? data.url : data.url + (data.url.includes('?') ? '&' : '?') + 'preview=true'
+    }
     const { data } = await this.req<WpPost>(this.url(`${this.base(content.type)}/${content.remote.id}`, { _fields: 'link,status' }))
     if (data.status === 'publish') return data.link
     // Lien d'aperçu WordPress : la personne doit être connectée au site dans son navigateur.
@@ -199,18 +239,62 @@ export class WordPressConnector implements Connector {
   }
 
   async remoteModifiedAt(type: ContentType, id: string): Promise<string | undefined> {
+    if (this.tec(type)) {
+      const { data } = await this.req<TecEvent>(this.tecUrl(`/${id}`), { step: 'Vérification des modifications' })
+      return fromUtcDateTime(data.modified_utc)
+    }
     const { data } = await this.req<WpPost>(this.url(`${this.base(type)}/${id}`, { context: 'edit', _fields: 'modified_gmt' }), { step: 'Vérification des modifications' })
     return fromWpGmt(data.modified_gmt)
   }
 
   async unpublish(type: ContentType, id: string): Promise<void> {
-    await this.req(this.url(`${this.base(type)}/${id}`), {
+    await this.req(this.tec(type) ? this.tecUrl(`/${id}`) : this.url(`${this.base(type)}/${id}`), {
       method: 'POST', step: 'Dépublication', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'draft' })
     })
   }
 
   async delete(type: ContentType, id: string): Promise<void> {
     // Corbeille WordPress (récupérable côté site), pas de suppression définitive.
-    await this.req(this.url(`${this.base(type)}/${id}`), { method: 'DELETE', step: 'Suppression' })
+    await this.req(this.tec(type) ? this.tecUrl(`/${id}`) : this.url(`${this.base(type)}/${id}`), { method: 'DELETE', step: 'Suppression' })
+  }
+
+  // ---------- The Events Calendar ----------
+
+  private async tecList(opts: { status?: ContentStatus | 'any'; search?: string }): Promise<RemoteItem[]> {
+    const items: RemoteItem[] = []
+    const status = !opts.status || opts.status === 'any' ? 'publish,future,draft,pending,private' : STATUS_TO_WP[opts.status]
+    for (let page = 1; page <= 50; page++) {
+      // Par défaut l'API ne renvoie que les événements à venir : on part de loin pour tout lister.
+      const { data } = await this.req<{ events: TecEvent[]; total_pages?: number }>(
+        this.tecUrl('', { per_page: 50, page, status, search: opts.search, start_date: '2000-01-01 00:00:00' }),
+        { step: 'Liste des événements du site' }
+      )
+      for (const e of data.events ?? []) {
+        items.push({
+          id: String(e.id), type: 'event', title: decodeEntities(e.title), status: STATUS_FROM_WP[e.status] ?? 'draft',
+          url: e.url, modifiedAt: fromUtcDateTime(e.modified_utc), date: fromUtcDateTime(e.utc_start_date)
+        })
+      }
+      if (page >= (data.total_pages ?? 1)) break
+    }
+    return items
+  }
+
+  private async tecPull(id: string): Promise<PulledContent> {
+    const { data: e } = await this.req<TecEvent>(this.tecUrl(`/${id}`), { step: 'Récupération de l’événement' })
+    return {
+      id: String(e.id), type: 'event', title: decodeEntities(e.title), slug: e.slug, html: e.description ?? '',
+      status: STATUS_FROM_WP[e.status] ?? 'draft', date: fromUtcDateTime(e.date_utc), modifiedAt: fromUtcDateTime(e.modified_utc), url: e.url,
+      event: tecEventFields(e)
+    }
+  }
+
+  private async tecPush(c: EventContent, out: OutgoingContent, opts: PushOptions): Promise<RemoteRef> {
+    if (opts.status === 'scheduled' && !opts.publishAt) throw new ConnectorError('Date de programmation manquante.', 'Publication')
+    const body = tecBody(c, out.html, STATUS_TO_WP[opts.status], this.tz, opts.publishAt)
+    const { data } = await this.req<TecEvent>(this.tecUrl(c.remote?.id ? `/${c.remote.id}` : ''), {
+      method: 'POST', step: 'Envoi de l’événement (The Events Calendar)', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    })
+    return { id: String(data.id), url: data.url, modifiedAt: fromUtcDateTime(data.modified_utc), publishedAt: fromUtcDateTime(data.date_utc) }
   }
 }

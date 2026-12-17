@@ -17,10 +17,11 @@ const api: EditorApi & { pathForFile(f: File): string; openExternal(url: string)
     url: (m, format) => `edmedia://media/${m.id}?${format ? `f=${encodeURIComponent(format)}&` : ''}v=${m.sha256.slice(0, 8)}`
   } as EditorApi['media'],
   preview: { render: inv('preview:render'), captureTemplate: inv('preview:capture'), openNative: inv('preview:native') } as EditorApi['preview'],
-  sites: { setSecret: inv('sites:setSecret'), hasSecret: inv('sites:hasSecret'), test: inv('sites:test'), capabilities: inv('sites:capabilities'), listRemote: inv('sites:listRemote'), pull: inv('sites:pull') } as EditorApi['sites'],
+  sites: { setSecret: inv('sites:setSecret'), deleteSecret: inv('sites:deleteSecret'), hasSecret: inv('sites:hasSecret'), test: inv('sites:test'), capabilities: inv('sites:capabilities'), listRemote: inv('sites:listRemote'), pull: inv('sites:pull') } as EditorApi['sites'],
   publish: { run: inv('publish:run'), unpublish: inv('publish:unpublish') } as EditorApi['publish'],
   importer: { discover: inv('importer:discover'), run: inv('importer:run') } as EditorApi['importer'],
   consent: { list: inv('consent:list'), forget: inv('consent:forget') } as EditorApi['consent'],
+  pickPath: inv('dialog:pickPath') as EditorApi['pickPath'],
   on(channel, fn) {
     const listener = (_e: unknown, msg: string) => fn(msg)
     ipcRenderer.on(channel, listener)

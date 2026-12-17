@@ -155,7 +155,7 @@ Le rendu reste fidèle à une condition : si le client choisit d’envoyer des b
 
 ## Reprise du site existant
 
-Si le client l’autorise, l’éditeur peut analyser l’ancien site et en importer les pages et les images, pour ne pas tout ressaisir. Avant chaque analyse, l’éditeur demande l’autorisation à l’utilisateur, en nommant le site visé ; l’utilisateur peut cocher « Se souvenir de ma réponse pour ce site », réglage qu’il peut annuler dans les paramètres du projet.
+Si le client l’autorise, l’éditeur peut analyser l’ancien site et en importer les pages et les images, pour ne pas tout ressaisir. La première fois que l’utilisateur demande de lire un site (reprise, gabarit d’aperçu, récupération de contenus), l’éditeur lui demande l’autorisation dans l’application, en nommant le site visé. L’accord est retenu pour ce site et peut être retiré dans « Outils connectés » ; un refus n’est pas retenu, la question est reposée à la demande suivante.
 
 Deux voies, selon ce que l’ancien site permet :
 

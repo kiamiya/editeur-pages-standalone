@@ -8,6 +8,8 @@ import { Taxonomies } from './views/Taxonomies'
 import { MediaLibraryView } from './views/MediaLibraryView'
 import { SiteImport } from './views/SiteImport'
 import { Settings } from './views/Settings'
+import { Tools } from './views/Tools'
+import { isAvailable, toolFor } from '@shared/catalog'
 
 export function App() {
   const [project, setProject] = useState<{ root: string; config: ProjectConfig } | null | undefined>(undefined)
@@ -52,7 +54,7 @@ export function App() {
 
 function Shell({ onSwitch }: { onSwitch(): void }) {
   const { view, go, config, contents } = useApp()
-  const site = config.sites.find((s) => s.id === config.activeSiteId) ?? config.sites[0]
+  const site = config.sites.find((s) => s.id === config.activeSiteId) ?? config.sites.find((s) => isAvailable(s.connector))
   const count = (t: string) => contents.filter((c) => c.type === t).length
   const item = (label: string, active: boolean, onClick: () => void, badge?: number) => (
     <button className={`nav-item ${active ? 'active' : ''}`} onClick={onClick}>
@@ -65,7 +67,7 @@ function Shell({ onSwitch }: { onSwitch(): void }) {
       <nav className="sidebar" aria-label="Navigation principale">
         <div className="brand">
           <strong>{config.name}</strong>
-          <small>{site ? `${site.name} · ${site.connector}` : 'Aucun site cible'}</small>
+          <small>{site ? `${site.name} · ${toolFor(site.connector).label}` : 'Aucun site cible'}</small>
         </div>
         <div className="nav-group">Contenus</div>
         {item('Actualités', view.name === 'list' && view.type === 'article', () => go({ name: 'list', type: 'article' }), count('article'))}
@@ -76,6 +78,8 @@ function Shell({ onSwitch }: { onSwitch(): void }) {
         <div className="nav-group">Ressources</div>
         {item('Médiathèque', view.name === 'media', () => go({ name: 'media' }))}
         {item('Reprise du site existant', view.name === 'import', () => go({ name: 'import' }))}
+        <div className="nav-group">Configuration</div>
+        {item('Outils connectés', view.name === 'tools', () => go({ name: 'tools' }), config.sites.length || undefined)}
         {item('Réglages', view.name === 'settings', () => go({ name: 'settings' }))}
         <div className="spacer" />
         <button className="link" onClick={onSwitch}>
@@ -90,6 +94,7 @@ function Shell({ onSwitch }: { onSwitch(): void }) {
         {view.name === 'media' && <MediaLibraryView />}
         {view.name === 'import' && <SiteImport />}
         {view.name === 'settings' && <Settings />}
+        {view.name === 'tools' && <Tools />}
       </main>
     </div>
   )

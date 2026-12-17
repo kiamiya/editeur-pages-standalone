@@ -91,9 +91,12 @@ export interface EditorApi {
     openNative(c: Content): Promise<{ ok: boolean; message: string; content?: Content }>
   }
   sites: {
+    /** Chiffre et range le secret de l'outil dans le coffre du poste (DPAPI). Jamais dans le dossier de projet. */
     setSecret(siteId: string, secret: string): Promise<void>
+    deleteSecret(siteId: string): Promise<void>
     hasSecret(siteId: string): Promise<boolean>
-    test(siteId: string): Promise<{ ok: boolean; message: string; capabilities?: CapabilitiesDto }>
+    /** Teste l'accès ; `draft` permet de tester la configuration en cours de saisie. */
+    test(siteId: string, draft?: SiteConfig): Promise<{ ok: boolean; message: string; account?: string; capabilities?: CapabilitiesDto }>
     capabilities(): Promise<CapabilitiesDto | null>
     listRemote(type: ContentType): Promise<RemoteItemDto[]>
     pull(type: ContentType, remoteId: string): Promise<Content>
@@ -107,9 +110,11 @@ export interface EditorApi {
     run(opts: { urls: string[]; type: 'article' | 'page'; selector?: string }): Promise<{ ok: boolean; report?: ImportReportDto; message?: string }>
   }
   consent: {
-    list(): Promise<Record<string, 'allow' | 'deny'>>
+    /** Sites que l'utilisateur a autorisé l'éditeur à lire. */
+    list(): Promise<Record<string, { allowedAt: string; purpose: 'import' | 'template' | 'pull' }>>
     forget(origin: string): Promise<void>
   }
+  pickPath(kind: 'folder' | 'file'): Promise<string | null>
   on(channel: 'progress' | 'scheduler', fn: (msg: string) => void): () => void
 }
 

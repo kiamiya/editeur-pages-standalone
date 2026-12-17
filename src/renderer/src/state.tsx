@@ -12,6 +12,7 @@ export type View =
   | { name: 'media' }
   | { name: 'import' }
   | { name: 'settings' }
+  | { name: 'tools' }
 
 interface AppState {
   root: string

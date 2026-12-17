@@ -93,6 +93,8 @@ export interface PulledContent {
   url?: string
   categoryRemoteIds?: string[]
   tagRemoteIds?: string[]
+  /** Événements : dates, lieu et inscription lus sur le site. */
+  event?: { startAt: string; endAt: string; allDay: boolean; location?: string; registrationUrl?: string }
 }
 
 export class ConnectorError extends Error {
