@@ -179,7 +179,8 @@ describe('CMS headless', () => {
   })
 })
 
-describe('export statique vers un dépôt Git', () => {
+// Vrais processus Git : lents sur les postes et runners Windows (plusieurs secondes par test).
+describe('export statique vers un dépôt Git', { timeout: 60_000 }, () => {
   const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 
   it('commit et envoie chaque publication, et récupère celles des autres postes', async () => {
