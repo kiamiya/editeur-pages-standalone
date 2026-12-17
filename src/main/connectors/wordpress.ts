@@ -1,7 +1,7 @@
 // Connecteur WordPress (lot 1) : API REST intégrée /wp-json/wp/v2/, authentification par mot de passe d'application.
 import { promises as fs } from 'node:fs'
 import type { Content, ContentStatus, ContentType, EventContent, RemoteRef, Taxonomy } from '@shared/model'
-import type { Capabilities, Connector, ConnectorContext, MediaUpload, OutgoingContent, PulledContent, PushOptions, RemoteItem } from './types'
+import type { Capabilities, Connector, ConnectorContext, MediaUpload, MenuItemOut, OutgoingContent, PulledContent, PushOptions, RemoteItem } from './types'
 import { ConnectorError, httpJson } from './types'
 import { cptEventFields, cptMeta, defaultTimeZone, fromUtcDateTime, tecBody, tecEventFields, type TecEvent, type WpEventSettings } from './wpEvents'
 
@@ -15,6 +15,17 @@ export interface WordPressSettings {
   events?: WpEventSettings
   /** Ancien réglage (avant le panneau « Outils connectés ») : équivaut à events = { mode: 'cpt', restBase }. */
   eventsRestBase?: string
+  /** Menu de navigation tenu à jour par l'éditeur (B05), identifiant WordPress (Apparence > Menus). */
+  menuId?: string
+}
+
+interface WpMenuItem {
+  id: number
+  title: { rendered: string; raw?: string }
+  object: string
+  object_id: number
+  parent: number
+  menu_order: number
 }
 
 interface WpPost {
@@ -219,11 +230,88 @@ export class WordPressConnector implements Connector {
       const meta = cptMeta(c, this.events, this.tz)
       if (Object.keys(meta).length) body.meta = meta
     }
+    if (c.type === 'page' && out.menu?.order !== undefined) body.menu_order = out.menu.order
     const path = c.remote?.id ? `${this.base(c.type)}/${c.remote.id}` : this.base(c.type)
     const { data } = await this.req<WpPost>(this.url(path), {
       method: 'POST', step: 'Envoi du contenu', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
     })
+    if (out.isHome && opts.status === 'published') await this.setFrontPage(data.id)
     return { id: String(data.id), url: data.link, modifiedAt: fromWpGmt(data.modified_gmt), publishedAt: fromWpGmt(data.date_gmt) }
+  }
+
+  /**
+   * Page d'accueil (B10) : désigne la page comme page d'accueil statique du site.
+   * Demande le droit « gérer les options » ; sans lui, la publication réussit et l'utilisateur est prévenu.
+   */
+  private async setFrontPage(id: number) {
+    try {
+      await this.req(this.url('/settings'), {
+        method: 'POST', step: 'Page d’accueil', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ show_on_front: 'page', page_on_front: id })
+      })
+    } catch (e) {
+      this.ctx.log?.(`Page publiée, mais non désignée comme page d’accueil du site (${(e as Error).message}) : à régler dans Réglages > Lecture.`)
+    }
+  }
+
+  async listMenus(): Promise<{ id: string; name: string }[]> {
+    const { data } = await this.req<{ id: number; name: string }[]>(this.url('/menus', { per_page: 100, _fields: 'id,name' }), { step: 'Menus du site' })
+    return data.map((m) => ({ id: String(m.id), name: decodeEntities(m.name) }))
+  }
+
+  async syncMenu(items: MenuItemOut[], managedRemoteIds: string[]): Promise<string> {
+    const menuId = this.settings.menuId
+    if (!menuId) throw new ConnectorError('Choisissez d’abord le menu WordPress à tenir à jour.', 'Menu')
+    const step = 'Menu'
+    const existing: WpMenuItem[] = []
+    for (let page = 1; ; page++) {
+      const { data, headers } = await this.req<WpMenuItem[]>(this.url('/menu-items', { menus: menuId, per_page: 100, page, context: 'edit' }), { step })
+      existing.push(...data)
+      if (page >= Number(headers.get('X-WP-TotalPages') ?? 1)) break
+    }
+    const byPage = new Map(existing.filter((i) => i.object === 'page').map((i) => [String(i.object_id), i]))
+    const kept = new Set<number>()
+    let order = 0
+    let created = 0
+    let updated = 0
+    let skipped = 0
+    const walk = async (nodes: MenuItemOut[], parent: number) => {
+      for (const n of nodes) {
+        if (!n.remoteId) {
+          // Page pas encore publiée : ses sous-pages remontent d'un niveau.
+          skipped++
+          await walk(n.children, parent)
+          continue
+        }
+        order++
+        const body = { title: n.label, type: 'post_type', object: 'page', object_id: Number(n.remoteId), parent, menu_order: order, menus: Number(menuId), status: 'publish' }
+        const cur = byPage.get(n.remoteId)
+        const unchanged = cur && (cur.title.raw ?? decodeEntities(cur.title.rendered)) === n.label && cur.parent === parent && cur.menu_order === order
+        let id: number
+        if (cur && unchanged) id = cur.id
+        else {
+          const { data } = await this.req<WpMenuItem>(this.url(cur ? `/menu-items/${cur.id}` : '/menu-items'), {
+            method: 'POST', step, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+          })
+          id = data.id
+          if (cur) updated++
+          else created++
+        }
+        kept.add(id)
+        await walk(n.children, id)
+      }
+    }
+    await walk(items, 0)
+    const managed = new Set(managedRemoteIds)
+    let removed = 0
+    for (const it of existing) {
+      if (it.object === 'page' && managed.has(String(it.object_id)) && !kept.has(it.id)) {
+        await this.req(this.url(`/menu-items/${it.id}`, { force: 'true' }), { method: 'DELETE', step })
+        removed++
+      }
+    }
+    const parts = [`${created} entrée(s) ajoutée(s)`, `${updated} modifiée(s)`, `${removed} retirée(s)`]
+    return `Menu du site mis à jour : ${parts.join(', ')}.` + (skipped ? ` ${skipped} page(s) non publiée(s) ignorée(s) : publiez-les puis recommencez.` : '')
   }
 
   async previewUrl(content: Content): Promise<string | undefined> {

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { Article, Content, ContentType, EventContent, Page } from '@shared/model'
 import { newId } from '@shared/util'
 import type { RemoteItemDto } from '@shared/api'
+import { newHomePage } from '@shared/home'
 import { STATUS_LABELS, TYPE_LABELS, api, fmtDate, useApp } from '../state'
 
 export function newContent(type: ContentType, locale: string): Content {
@@ -92,6 +93,20 @@ export function ContentList({ type }: { type: ContentType }) {
             </button>
           )}
           {type === 'event' && <button onClick={() => api.contents.exportIcs()}>Exporter l’agenda (.ics)</button>}
+          {type === 'page' && (
+            <button
+              onClick={async () => {
+                // Une seule page d'accueil par langue (B10).
+                const existing = contents.find((c) => c.type === 'page' && c.home && c.locale === config.defaultLocale)
+                if (existing) return go({ name: 'edit', id: existing.id })
+                const c = await api.contents.save(newHomePage(config.defaultLocale), 'Création')
+                await reload()
+                go({ name: 'edit', id: c.id })
+              }}
+            >
+              Page d’accueil
+            </button>
+          )}
           <button className="primary" onClick={create}>
             Ajouter
           </button>
@@ -150,6 +165,7 @@ export function ContentList({ type }: { type: ContentType }) {
                     {c.title || '(sans titre)'}
                   </button>
                   {config.multilingual && <span className="tag">{c.locale}</span>}
+                  {c.type === 'page' && c.home && <span className="tag">page d’accueil</span>}
                 </td>
                 <td>
                   <span className={`status ${c.status}`}>{STATUS_LABELS[c.status]}</span>

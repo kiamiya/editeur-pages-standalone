@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Content, Taxonomy } from '@shared/model'
+import type { Content, Page, Taxonomy } from '@shared/model'
+import { descendantIds, nextMenuOrder } from '@shared/menu'
 import { validateContent, type RenderContext } from '@shared/blocks'
 import { newId, slugify, stripHtml, suggestDescription } from '@shared/util'
 import type { PublishResultDto, VersionInfo } from '@shared/api'
 import { STATUS_LABELS, TYPE_LABELS, api, fmtDate, fromLocalInput, toLocalInput, useApp } from '../state'
 import { BlockEditor } from '../components/BlockEditor'
+import { HomeEditor } from '../components/HomeEditor'
 import { MediaPicker } from '../components/MediaPicker'
 
 const DEVICES = { desktop: { label: 'Ordinateur', width: 1280 }, tablet: { label: 'Tablette', width: 820 }, mobile: { label: 'Mobile', width: 390 } }
@@ -54,7 +56,7 @@ function useHistory(initial: Content | null) {
 
 export function Editor({ id }: { id: string }) {
   const app = useApp()
-  const { media, taxonomies, config, caps, reload, toast, go, contents } = app
+  const { media, taxonomies, config, caps, reload, toast, go, contents, forms } = app
   const h = useHistory(null)
   const c = h.state
   const [saved, setSaved] = useState<'saved' | 'saving' | 'dirty'>('saved')
@@ -119,9 +121,10 @@ export function Editor({ id }: { id: string }) {
       resolveMedia: (mid) => {
         const m = media.find((x) => x.id === mid)
         return m && { src: '', alt: m.alt, name: m.originalName, size: m.size, mime: m.mime }
-      }
+      },
+      resolveForm: (fid) => forms.find((f) => f.id === fid)
     }),
-    [media]
+    [media, forms]
   )
   const issues = useMemo(() => (c ? validateContent(c, ctx) : []), [c, ctx])
   const issuesByBlock = useMemo(() => {
@@ -241,7 +244,11 @@ export function Editor({ id }: { id: string }) {
                 <textarea className="excerpt" value={c.excerpt} onChange={(e) => update({ excerpt: e.target.value } as Partial<Content>)} placeholder="Chapô (résumé affiché dans les listes)" rows={2} aria-label="Chapô" />
               )}
               {c.type === 'event' && <EventFields c={c} update={update} />}
-              <BlockEditor blocks={c.blocks} onChange={(blocks) => update({ blocks })} issues={issuesByBlock} />
+              {c.type === 'page' && c.home ? (
+                <HomeEditor blocks={c.blocks} onChange={(blocks) => update({ blocks })} issues={issuesByBlock} />
+              ) : (
+                <BlockEditor blocks={c.blocks} onChange={(blocks) => update({ blocks })} issues={issuesByBlock} />
+              )}
             </>
           ) : (
             <div className="preview-wrap">
@@ -371,19 +378,13 @@ export function Editor({ id }: { id: string }) {
               <TaxonomyPicker kind="category" all={cats} selected={c.categoryIds} onChange={(ids) => update({ categoryIds: ids } as Partial<Content>)} />
             </section>
           )}
-          {c.type === 'page' && (
+          {c.type === 'page' && c.home && (
             <section>
-              <h3>Page parente</h3>
-              <select value={c.parentId ?? ''} onChange={(e) => update({ parentId: e.target.value || undefined } as Partial<Content>)}>
-                <option value="">Aucune (premier niveau)</option>
-                {contents.filter((p) => p.type === 'page' && p.id !== c.id).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
+              <h3>Page d’accueil</h3>
+              <p className="muted small">Publiée comme page d’accueil du site. Sa structure est fixe : seuls les médias et les textes se modifient.</p>
             </section>
           )}
+          {c.type === 'page' && !c.home && <PageSection c={c} pages={contents.filter((p): p is Page => p.type === 'page')} update={update} />}
 
           <section>
             <h3>Référencement (SEO)</h3>
@@ -523,6 +524,48 @@ export function Editor({ id }: { id: string }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Page parente et place dans le menu du site (B05). */
+function PageSection({ c, pages, update }: { c: Page; pages: Page[]; update(p: Partial<Content>): void }) {
+  const { go } = useApp()
+  // Une page ne peut avoir pour parente ni elle-même ni l'une de ses sous-pages.
+  const excluded = descendantIds(pages, c.id)
+  return (
+    <section>
+      <h3>Section et menu</h3>
+      <label>
+        Page parente
+        <select value={c.parentId ?? ''} onChange={(e) => update({ parentId: e.target.value || undefined } as Partial<Content>)}>
+          <option value="">Aucune (premier niveau)</option>
+          {pages
+            .filter((p) => !excluded.has(p.id) && !p.home)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title || '(sans titre)'}
+              </option>
+            ))}
+        </select>
+      </label>
+      <label className="inline">
+        <input
+          type="checkbox"
+          checked={!!c.menu?.show}
+          onChange={(e) => update({ menu: { ...c.menu, show: e.target.checked, order: c.menu?.order ?? nextMenuOrder(pages.filter((p) => p.id !== c.id), c.parentId) } } as Partial<Content>)}
+        />{' '}
+        Afficher dans le menu du site
+      </label>
+      {c.menu?.show && (
+        <label>
+          Libellé dans le menu
+          <input value={c.menu.label ?? ''} placeholder={c.title} onChange={(e) => update({ menu: { ...c.menu!, label: e.target.value || undefined } } as Partial<Content>)} />
+        </label>
+      )}
+      <button className="link" onClick={() => go({ name: 'sections' })}>
+        Voir l’arborescence et l’ordre du menu
+      </button>
+    </section>
   )
 }
 

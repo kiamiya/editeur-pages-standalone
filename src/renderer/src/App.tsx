@@ -10,6 +10,8 @@ import { SiteImport } from './views/SiteImport'
 import { Settings } from './views/Settings'
 import { Tools } from './views/Tools'
 import { isAvailable, toolFor } from '@shared/catalog'
+import { Forms } from './views/Forms'
+import { Sections } from './views/Sections'
 
 export function App() {
   const [project, setProject] = useState<{ root: string; config: ProjectConfig } | null | undefined>(undefined)
@@ -73,6 +75,8 @@ function Shell({ onSwitch }: { onSwitch(): void }) {
         {item('Actualités', view.name === 'list' && view.type === 'article', () => go({ name: 'list', type: 'article' }), count('article'))}
         {item('Pages', view.name === 'list' && view.type === 'page', () => go({ name: 'list', type: 'page' }), count('page'))}
         {item('Agenda', view.name === 'list' && view.type === 'event', () => go({ name: 'list', type: 'event' }), count('event'))}
+        {item('Sections et menu', view.name === 'sections', () => go({ name: 'sections' }))}
+        {item('Formulaires', view.name === 'forms', () => go({ name: 'forms' }))}
         {item('Calendrier éditorial', view.name === 'calendar', () => go({ name: 'calendar' }))}
         {item('Catégories et tags', view.name === 'taxonomies', () => go({ name: 'taxonomies' }))}
         <div className="nav-group">Ressources</div>
@@ -95,6 +99,8 @@ function Shell({ onSwitch }: { onSwitch(): void }) {
         {view.name === 'import' && <SiteImport />}
         {view.name === 'settings' && <Settings />}
         {view.name === 'tools' && <Tools />}
+        {view.name === 'forms' && <Forms />}
+        {view.name === 'sections' && <Sections />}
       </main>
     </div>
   )

@@ -51,7 +51,22 @@ export interface OutgoingContent {
   remoteCoverUrl?: string
   /** Page parente, identifiant distant. */
   remoteParentId?: string
+  /** Pages (B05) : place dans la navigation. */
+  menu?: { show: boolean; label: string; order?: number }
+  /** Page d'accueil du site (B10). */
+  isHome?: boolean
   seo: { title: string; description: string; imageUrl?: string }
+}
+
+/** Entrée du menu du site (B05), dans l'ordre d'affichage. */
+export interface MenuItemOut {
+  /** Identifiant local de la page. */
+  localId: string
+  /** Identifiant de la page sur le site (absent si elle n'est pas encore publiée). */
+  remoteId?: string
+  label: string
+  url?: string
+  children: MenuItemOut[]
 }
 
 export interface PushOptions {
@@ -78,6 +93,14 @@ export interface Connector {
   remoteModifiedAt(type: ContentType, id: string): Promise<string | undefined>
   unpublish(type: ContentType, id: string): Promise<void>
   delete(type: ContentType, id: string): Promise<void>
+  /** Facultatif (B05) : menus de navigation existants sur le site. */
+  listMenus?(): Promise<{ id: string; name: string }[]>
+  /**
+   * Facultatif (B05) : met à jour le menu de navigation du site. `managedRemoteIds` liste toutes les pages
+   * gérées par l'éditeur : une entrée du menu qui pointe vers l'une d'elles sans figurer dans `items` est retirée ;
+   * les autres entrées (liens ajoutés à la main sur le site) ne sont pas touchées. Renvoie un compte rendu lisible.
+   */
+  syncMenu?(items: MenuItemOut[], managedRemoteIds: string[]): Promise<string>
 }
 
 export interface PulledContent {

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Content, ContentType, Media, ProjectConfig, Taxonomy } from '@shared/model'
 import type { CapabilitiesDto } from '@shared/api'
+import type { FormDefinition } from '@shared/forms'
 
 export const api = window.api
 
@@ -13,6 +14,8 @@ export type View =
   | { name: 'import' }
   | { name: 'settings' }
   | { name: 'tools' }
+  | { name: 'forms' }
+  | { name: 'sections' }
 
 interface AppState {
   root: string
@@ -20,6 +23,7 @@ interface AppState {
   contents: Content[]
   taxonomies: Taxonomy[]
   media: Media[]
+  forms: FormDefinition[]
   caps: CapabilitiesDto | null
   view: View
   go(v: View): void
@@ -47,6 +51,7 @@ export function AppProvider({ project, children, onToasts }: { project: { root: 
   const [contents, setContents] = useState<Content[]>([])
   const [taxonomies, setTaxonomies] = useState<Taxonomy[]>([])
   const [media, setMedia] = useState<Media[]>([])
+  const [forms, setForms] = useState<FormDefinition[]>([])
   const [caps, setCaps] = useState<CapabilitiesDto | null>(null)
   const [view, setView] = useState<View>({ name: 'list', type: 'article' })
 
@@ -60,7 +65,8 @@ export function AppProvider({ project, children, onToasts }: { project: { root: 
   )
 
   const reload = useCallback(async () => {
-    const [c, t, m, k] = await Promise.all([api.contents.list(), api.taxonomies.list(), api.media.list(), api.sites.capabilities()])
+    const [c, t, m, k, f] = await Promise.all([api.contents.list(), api.taxonomies.list(), api.media.list(), api.sites.capabilities(), api.forms.list()])
+    setForms(f)
     setContents(c)
     setTaxonomies(t)
     setMedia(m)
@@ -73,7 +79,11 @@ export function AppProvider({ project, children, onToasts }: { project: { root: 
       toast(m, m.startsWith('Échec') ? 'error' : 'success')
       void reload()
     })
-    return () => off1()
+    const off2 = api.on('notice', (m) => toast(m, 'info'))
+    return () => {
+      off1()
+      off2()
+    }
   }, [reload, toast])
 
   const saveConfig = useCallback(
@@ -86,7 +96,7 @@ export function AppProvider({ project, children, onToasts }: { project: { root: 
   )
 
   return (
-    <Ctx.Provider value={{ root: project.root, config, contents, taxonomies, media, caps, view, go: setView, reload, saveConfig, toast }}>
+    <Ctx.Provider value={{ root: project.root, config, contents, taxonomies, media, forms, caps, view, go: setView, reload, saveConfig, toast }}>
       {children}
     </Ctx.Provider>
   )

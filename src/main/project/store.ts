@@ -3,6 +3,7 @@
 // mon-site.editeur/
 //   projet.json        configuration (sites, langues, formats, charte) — aucun secret
 //   taxonomies.json    catégories et tags
+//   formulaires.json   formulaires (définitions seulement : aucune réponse n'est stockée)
 //   contenus/<id>.json
 //   medias/index.json + fichiers
 //   versions/<id>/<horodatage>.json
@@ -11,6 +12,7 @@
 import { promises as fs } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Content, ProjectConfig, Taxonomy } from '@shared/model'
+import type { FormDefinition } from '@shared/forms'
 import { MAX_VERSIONS, newProjectConfig } from '@shared/model'
 import { newId, slugify } from '@shared/util'
 
@@ -143,6 +145,8 @@ export class ProjectStore {
       remote: undefined,
       publishAt: undefined,
       translations: {},
+      // Une seule page d'accueil : la copie devient une page ordinaire.
+      ...(src.type === 'page' && src.home ? { home: undefined } : {}),
       createdAt: now,
       updatedAt: now
     } as Content
@@ -251,6 +255,39 @@ export class ProjectStore {
       }
       if (changed) await this.saveContent(next, { skipVersion: true })
     }
+  }
+
+  // ---------- Formulaires (B07) ----------
+
+  listForms(): Promise<FormDefinition[]> {
+    return readJson<FormDefinition[]>(this.path('formulaires.json'), [])
+  }
+
+  async saveForm(f: FormDefinition): Promise<FormDefinition> {
+    assertId(f.id)
+    const all = await this.listForms()
+    const item: FormDefinition = { ...f, slug: slugify(f.slug || f.name) || f.id, updatedAt: new Date().toISOString() }
+    const dup = all.find((x) => x.id !== item.id && x.slug === item.slug)
+    if (dup) throw new Error(`Un formulaire utilise déjà l’identifiant « ${item.slug} » (${dup.name}).`)
+    const i = all.findIndex((x) => x.id === item.id)
+    if (i >= 0) all[i] = item
+    else all.push(item)
+    await writeJsonAtomic(this.path('formulaires.json'), all)
+    return item
+  }
+
+  async deleteForm(id: string): Promise<void> {
+    await writeJsonAtomic(
+      this.path('formulaires.json'),
+      (await this.listForms()).filter((f) => f.id !== id)
+    )
+  }
+
+  /** Contenus qui insèrent ce formulaire (avertissement avant suppression). */
+  async contentsUsingForm(id: string): Promise<Content[]> {
+    const uses = (blocks: Content['blocks']): boolean =>
+      blocks.some((b) => (b.type === 'form' && b.props.formId === id) || (b.children ? uses(b.children) : false))
+    return (await this.listContents()).filter((c) => uses(c.blocks))
   }
 
   // ---------- Partage par fichier ----------

@@ -53,6 +53,21 @@ API vérifiées dans la documentation des éditeurs le 17/12/2026. Répond à la
 
 **Pas encore vérifié** : publication réelle sur une boutique Shopify, un site Wix et un site Webflow de test (besoin d'accès). Le format exact des balises SEO envoyées à Wix (`seoData`) est à confirmer à ce moment-là.
 
+## En cours : lot 2, formulaires, sections et page d’accueil (branche `feat/lot2-formulaires-sections`, sur les connecteurs du lot 3)
+
+Détail et spécification HTML pour le site : `docs/lot2-formulaires-sections-accueil.md`.
+
+- **B07 Formulaires** : écran « Formulaires » (champs texte, texte long, e-mail, téléphone, liste, cases à cocher ; pas de pièce jointe), bloc « Formulaire » à insérer dans tout contenu. Anti-robot invisible : champ piège et délai minimal de saisie. L’adresse destinataire n’est jamais écrite dans la page publiée ; elle part dans la sortie « blocs » et dans l’export `.json` de la définition. Aucune réponse reçue ni stockée par l’éditeur.
+- **B05 Nouvelle section** : écran « Sections et menu » (création d’une rubrique avec ses sous-pages, arborescence, ordre et libellés du menu). Mise à jour du menu du site : WordPress (menu choisi dans l’écran, liens ajoutés à la main conservés), REST générique (réglage `menuRoute`), export statique (`menu.json` et `menu.html`). L’ordre part aussi avec chaque page (`menu_order` WordPress).
+- **B10 Page d’accueil** : bouton « Page d’accueil » dans Pages. Zones fixes bandeau (images ou vidéos au format « bandeau », titre, texte, bouton), trois mises en avant, carrousel de photos et vidéos ; seuls médias et textes se modifient. WordPress : la page est désignée page d’accueil à la publication (si le compte en a le droit) ; export statique : `index.html` à la racine.
+- Vérifié dans le cloud (Linux) : 57 tests (14 nouveaux), typage et build passent. Écrans non vérifiés sous Windows.
+
+**Questions à poser au client (lot 2)** :
+
+1. **Traitement des formulaires** : quelle adresse de traitement le site fournit-il (extension de formulaires WordPress, script maison) ? Comment ce traitement connaît-il l’adresse destinataire (définition `.json` remise une fois, ou sortie « blocs ») ?
+2. **Menu WordPress** : le compte de publication a-t-il le droit de modifier les menus et la page d’accueil (rôle administrateur ou « gérer les options ») ?
+3. **Page d’accueil** : les trois zones retenues (bandeau, trois mises en avant, carrousel) correspondent-elles à la future maquette ? Sinon, fournir la liste des zones (hypothèse H3).
+
 ## Questions ouvertes
 
 1. **API Wix et Squarespace** : à vérifier avant de figer le lot 3.

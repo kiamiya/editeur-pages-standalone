@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import SftpClient from 'ssh2-sftp-client'
 import { secretKeyOf, type Article, type Content, type ContentType, type EventContent, type Page, type ProjectConfig, type SiteConfig, type Taxonomy } from '@shared/model'
+import { formForSite, type FormDefinition } from '@shared/forms'
+import { buildMenuTree, type MenuNode } from '@shared/menu'
 import { BLOCKS_CSS, RUNTIME_JS, renderBlocks } from '@shared/blocks'
 import { eventsToIcs } from '@shared/ics'
 import { escapeHtml, newId } from '@shared/util'
@@ -15,7 +17,7 @@ import { SecretVault } from './secrets'
 import { ConsentManager } from './consent'
 import { createConnector } from './connectors'
 import { isAvailable } from '@shared/catalog'
-import type { Connector, OutgoingContent } from './connectors/types'
+import type { Connector, MenuItemOut, OutgoingContent } from './connectors/types'
 import { ConnectorError } from './connectors/types'
 import { StaticConnector } from './connectors/static'
 import { Publisher, localRenderContext } from './publish'
@@ -64,7 +66,7 @@ function need(): { store: ProjectStore; library: MediaLibrary } {
   return { store, library }
 }
 
-function send(channel: 'progress' | 'scheduler', msg: string) {
+function send(channel: 'progress' | 'scheduler' | 'notice', msg: string) {
   win?.webContents.send(channel, msg)
 }
 
@@ -78,7 +80,7 @@ async function activeSite(): Promise<{ cfg: ProjectConfig; site: SiteConfig }> {
 async function connectorFor(site: SiteConfig): Promise<Connector> {
   const secret = await vault().get(secretKeyOf(site))
   return createConnector(site, {
-    ctx: { fetch: (input, init) => net.fetch(input as string, init) },
+    ctx: { fetch: (input, init) => net.fetch(input as string, init), log: (msg) => send('notice', msg) },
     secret,
     wrap: (out) => wrapForStatic(out),
     sftpFactory: async () => new SftpClient() as never
@@ -120,7 +122,7 @@ async function renderPreview(c: Content, mode: 'template' | 'generic') {
   const { store, library } = need()
   const cfg = await store.getConfig()
   const media = await library.list()
-  const ctx = localRenderContext(media, (m, f) => mediaUrl(m.id, f, m.sha256.slice(0, 8)))
+  const ctx = localRenderContext(media, (m, f) => mediaUrl(m.id, f, m.sha256.slice(0, 8)), await store.listForms())
   let body = renderBlocks(c.blocks, ctx)
   if (c.type === 'article' && c.coverMediaId) {
     const cover = ctx.resolveMedia(c.coverMediaId, 'une')
@@ -466,6 +468,47 @@ function registerIpc() {
     const imp = new SiteImporter(need().store, need().library, (i, init) => net.fetch(i as string, init))
     const report = await imp.run({ ...opts, locale: cfg.defaultLocale, onProgress: (d, t, u) => send('progress', `Import ${d + 1}/${t} : ${u}`) })
     return { ok: true, report }
+  })
+
+  // ---------- Formulaires (B07) ----------
+  h('forms:list', () => need().store.listForms())
+  h('forms:save', (f: FormDefinition) => need().store.saveForm(f))
+  h('forms:remove', (id: string) => need().store.deleteForm(id))
+  h('forms:usage', async (id: string) => (await need().store.contentsUsingForm(id)).map((c) => ({ id: c.id, title: c.title })))
+  h('forms:exportJson', async (id: string) => {
+    const f = (await need().store.listForms()).find((x) => x.id === id)
+    if (!f) throw new Error('Formulaire introuvable')
+    const r = await dialog.showSaveDialog(win!, { defaultPath: `formulaire-${f.slug}.json`, filters: [{ name: 'Formulaire', extensions: ['json'] }] })
+    if (r.canceled || !r.filePath) return false
+    await fs.writeFile(r.filePath, JSON.stringify({ format: 'editeur-pages/formulaire', version: 1, form: formForSite(f) }, null, 2), 'utf8')
+    return true
+  })
+
+  // ---------- Menu du site (B05) ----------
+  h('menu:siteMenus', async () => {
+    try {
+      const { site } = await activeSite()
+      const c = await connectorFor(site)
+      if (!c.listMenus) return { ok: false, message: 'Ce connecteur ne liste pas les menus du site.' }
+      return { ok: true, menus: await c.listMenus() }
+    } catch (e) {
+      return { ok: false, message: (e as Error).message }
+    }
+  })
+  h('menu:sync', async () => {
+    try {
+      const { site } = await activeSite()
+      const c = await connectorFor(site)
+      if (!c.syncMenu) return { ok: false, message: 'Ce site ne permet pas de mettre à jour son menu depuis l’éditeur.' }
+      const pages = (await need().store.listContents()).filter((x): x is Page => x.type === 'page')
+      const toItems = (nodes: MenuNode[]): MenuItemOut[] =>
+        nodes.map((n) => ({ localId: n.page.id, remoteId: n.page.status === 'published' ? n.page.remote?.id : undefined, label: n.label, url: n.page.remote?.url, children: toItems(n.children) }))
+      const managed = pages.map((p) => p.remote?.id).filter((x): x is string => !!x)
+      return { ok: true, message: await c.syncMenu(toItems(buildMenuTree(pages)), managed) }
+    } catch (e) {
+      const err = e as ConnectorError
+      return { ok: false, message: `${err.step ? err.step + ' : ' : ''}${err.message}` }
+    }
   })
 
   // ---------- Autorisations ----------

@@ -1,6 +1,7 @@
 // Interface exposée par le processus principal à l'interface (via preload, window.api).
 import type { Content, ContentType, Media, ProjectConfig, SiteConfig, Taxonomy } from './model'
 import type { Issue } from './blocks'
+import type { FormDefinition } from './forms'
 
 export interface VersionInfo {
   file: string
@@ -115,7 +116,22 @@ export interface EditorApi {
     forget(origin: string): Promise<void>
   }
   pickPath(kind: 'folder' | 'file'): Promise<string | null>
-  on(channel: 'progress' | 'scheduler', fn: (msg: string) => void): () => void
+  /** Formulaires (B07). */
+  forms: {
+    list(): Promise<FormDefinition[]>
+    save(f: FormDefinition): Promise<FormDefinition>
+    remove(id: string): Promise<void>
+    /** Contenus qui insèrent ce formulaire. */
+    usage(id: string): Promise<{ id: string; title: string }[]>
+    /** Définition complète en .json, à transmettre à la personne qui gère le traitement sur le site. */
+    exportJson(id: string): Promise<boolean>
+  }
+  /** Menu de navigation du site (B05). */
+  menu: {
+    siteMenus(): Promise<{ ok: boolean; menus?: { id: string; name: string }[]; message?: string }>
+    sync(): Promise<{ ok: boolean; message: string }>
+  }
+  on(channel: 'progress' | 'scheduler' | 'notice', fn: (msg: string) => void): () => void
 }
 
 export type { SiteConfig }

@@ -2,8 +2,8 @@
 import { promises as fs } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
 import type { Content, ContentType, RemoteRef, Taxonomy } from '@shared/model'
-import { slugify } from '@shared/util'
-import type { Capabilities, Connector, ConnectorContext, MediaUpload, OutgoingContent, PulledContent, PushOptions, RemoteItem } from './types'
+import { escapeHtml, slugify } from '@shared/util'
+import type { Capabilities, Connector, ConnectorContext, MediaUpload, MenuItemOut, OutgoingContent, PulledContent, PushOptions, RemoteItem } from './types'
 import { ConnectorError } from './types'
 import { writeJsonAtomic } from '../project/store'
 import { GitPublisher, type GitRunner, type GitSettings } from './git'
@@ -74,6 +74,8 @@ export class StaticConnector implements Connector {
     const base = this.s.paths?.[c.type] ?? DEFAULT_PATHS[c.type]
     const slug = slugify(c.slug || c.title) || c.id
     const locale = c.locale && c.translations && Object.keys(c.translations).length ? `${c.locale}/` : ''
+    // Page d'accueil (B10) : à la racine du site (ou de la langue).
+    if (c.type === 'page' && c.home) return posix.join(locale || '.', 'index.html')
     return posix.join(locale + base, slug, 'index.html')
   }
 
@@ -168,6 +170,24 @@ export class StaticConnector implements Connector {
     await writeJsonAtomic(this.manifestPath(), m)
     await this.git?.commitAndPush(`Publication : ${c.title}`)
     return { id: c.id, url: this.publicUrl(rel), modifiedAt: now, publishedAt: m[c.id].publishedAt }
+  }
+
+  /**
+   * Menu (B05) : écrit menu.json (arborescence) et menu.html (fragment <nav>) à la racine du site,
+   * que le gabarit du site inclut à l'endroit de sa navigation.
+   */
+  async syncMenu(items: MenuItemOut[]): Promise<string> {
+    const clean = (nodes: MenuItemOut[]): { label: string; url?: string; children: unknown[] }[] =>
+      nodes.map((n) => ({ label: n.label, url: n.url, children: clean(n.children) }))
+    const list = (nodes: MenuItemOut[]): string =>
+      `<ul>${nodes
+        .map((n) => `<li>${n.url ? `<a href="${escapeHtml(n.url)}">${escapeHtml(n.label)}</a>` : `<span>${escapeHtml(n.label)}</span>`}${n.children.length ? list(n.children) : ''}</li>`)
+        .join('')}</ul>`
+    await this.git?.prepare()
+    await this.writeLocalAndUpload('menu.json', JSON.stringify(clean(items), null, 2))
+    await this.writeLocalAndUpload('menu.html', `<nav class="ed-menu" aria-label="Menu principal">${list(items)}</nav>\n`)
+    await this.git?.commitAndPush('Mise à jour du menu')
+    return 'Menu écrit dans menu.json et menu.html à la racine du site.'
   }
 
   private async removeFile(rel: string) {

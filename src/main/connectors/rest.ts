@@ -2,7 +2,7 @@
 // L'utilisateur déclare l'URL de l'API, l'authentification, les chemins par opération et la correspondance des champs.
 import { promises as fs } from 'node:fs'
 import type { Content, ContentStatus, ContentType, RemoteRef, Taxonomy } from '@shared/model'
-import type { Capabilities, Connector, ConnectorContext, MediaUpload, OutgoingContent, PulledContent, PushOptions, RemoteItem } from './types'
+import type { Capabilities, Connector, ConnectorContext, MediaUpload, MenuItemOut, OutgoingContent, PulledContent, PushOptions, RemoteItem } from './types'
 import { ConnectorError, httpJson } from './types'
 
 export type AuthType = 'none' | 'bearer' | 'header' | 'basic'
@@ -25,6 +25,8 @@ export interface RestSettings {
   /** Envoi des médias en multipart/form-data, champ « file ». */
   mediaRoute?: Route
   taxonomyRoutes?: { category?: Route; tag?: Route }
+  /** Menu de navigation (B05) : reçoit { items: [{ id, label, url, children }] }, ex. « PUT /api/menu ». */
+  menuRoute?: Route
   /** Champ de l'éditeur -> champ de l'API (notation pointée acceptée : « attributes.title »). */
   fieldMap: Partial<Record<OutgoingField, string>>
   /** Statut de l'éditeur -> valeur attendue par l'API. */
@@ -53,6 +55,7 @@ export type OutgoingField =
   | 'title' | 'slug' | 'html' | 'blocks' | 'status' | 'publishAt' | 'excerpt' | 'locale'
   | 'categories' | 'tags' | 'coverId' | 'coverUrl' | 'seoTitle' | 'seoDescription' | 'seoImage'
   | 'startAt' | 'endAt' | 'allDay' | 'location' | 'eventType' | 'registrationUrl' | 'parentId'
+  | 'inMenu' | 'menuLabel' | 'menuOrder' | 'isHome'
 
 export function getPath(obj: unknown, path: string | undefined): unknown {
   if (!path) return obj
@@ -217,7 +220,8 @@ export class RestConnector implements Connector {
     }
     if (c.type === 'article') Object.assign(values, { excerpt: c.excerpt, categories: out.remoteCategoryIds, tags: out.remoteTagIds, coverId: out.remoteCoverId, coverUrl: out.remoteCoverUrl })
     if (c.type === 'event') Object.assign(values, { startAt: c.startAt, endAt: c.endAt, allDay: c.allDay, location: c.location, eventType: c.eventType, registrationUrl: c.registrationUrl, categories: out.remoteCategoryIds })
-    if (c.type === 'page') values.parentId = out.remoteParentId
+    if (c.type === 'page')
+      Object.assign(values, { parentId: out.remoteParentId, inMenu: out.menu?.show ?? false, menuLabel: out.menu?.label, menuOrder: out.menu?.order, isHome: out.isHome ?? false })
     const body: Record<string, unknown> = {}
     for (const [field, target] of Object.entries(this.s.fieldMap)) {
       const v = values[field as OutgoingField]
@@ -234,6 +238,13 @@ export class RestConnector implements Connector {
       ? await this.call<unknown>(r.update, { id: existing, body, step: 'Envoi du contenu' })
       : await this.call<unknown>(r.create, { body, step: 'Envoi du contenu' })
     return this.ref(data)
+  }
+
+  async syncMenu(items: MenuItemOut[]): Promise<string> {
+    if (!this.s.menuRoute) throw new ConnectorError('Aucune route de menu déclarée (réglage « menuRoute » du connecteur).', 'Menu')
+    const clean = (nodes: MenuItemOut[]): unknown[] => nodes.map((n) => ({ id: n.remoteId, label: n.label, url: n.url, children: clean(n.children) }))
+    await this.call(this.s.menuRoute, { body: { items: clean(items) }, step: 'Menu' })
+    return 'Menu envoyé au site.'
   }
 
   async previewUrl(content: Content): Promise<string | undefined> {
