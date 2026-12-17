@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { join } from 'node:path'
-import { stat } from 'node:fs/promises'
+import { stat, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import { ProjectStore } from '../src/main/project/store'
 import { MediaLibrary, focalCrop, MediaError } from '../src/main/media/library'
@@ -108,7 +108,6 @@ describe('médiathèque et formats imposés', () => {
   })
 
   it('refuse un fichier de plus de 20 Mo', async () => {
-    const { writeFile } = await import('node:fs/promises')
     const dir = await tempDir()
     const s = await ProjectStore.create(join(dir, 'p'), 'Test')
     const big = join(dir, 'gros.pdf')
@@ -117,23 +116,33 @@ describe('médiathèque et formats imposés', () => {
   })
 })
 
-describe('autorisation d’analyse', () => {
-  it('demande à chaque fois, sauf réponse mémorisée', async () => {
+describe('autorisation de lecture du site', () => {
+  it('demande la première fois, mémorise l’accord, repose la question après un refus', async () => {
     const dir = await tempDir()
     let asked = 0
-    let answer = { allow: true, remember: false }
-    const cm = new ConsentManager(join(dir, 'c.json'), async () => (asked++, answer))
-    expect(await cm.check('https://site.fr/a', 'import')).toBe(true)
-    expect(await cm.check('https://site.fr/b', 'import')).toBe(true)
+    let allow = false
+    const cm = new ConsentManager(join(dir, 'c.json'), async () => (asked++, { allow }))
+    expect(await cm.check('https://site.fr/a', 'import')).toBe(false)
+    expect(asked).toBe(1)
+    allow = true
+    expect(await cm.check('https://site.fr/b', 'pull')).toBe(true)
     expect(asked).toBe(2)
-    answer = { allow: false, remember: true }
-    expect(await cm.check('https://site.fr/c', 'template')).toBe(false)
-    expect(await cm.check('https://site.fr/d', 'import')).toBe(false)
-    expect(asked).toBe(3)
+    expect(await cm.check('https://site.fr/c', 'template')).toBe(true)
+    expect(await cm.check('https://site.fr/d', 'import')).toBe(true)
+    expect(asked).toBe(2)
+    expect(Object.keys(await cm.remembered())).toEqual(['https://site.fr'])
     await cm.forget('https://site.fr')
-    answer = { allow: true, remember: false }
     expect(await cm.check('https://site.fr/e', 'import')).toBe(true)
-    expect(asked).toBe(4)
+    expect(asked).toBe(3)
+  })
+
+  it('relit les autorisations des versions précédentes, sans garder les refus', async () => {
+    const dir = await tempDir()
+    await writeFile(join(dir, 'c.json'), JSON.stringify({ 'https://a.fr': 'allow', 'https://b.fr': 'deny' }))
+    const cm = new ConsentManager(join(dir, 'c.json'), async () => ({ allow: false }))
+    expect(Object.keys(await cm.remembered())).toEqual(['https://a.fr'])
+    expect(await cm.check('https://a.fr/x', 'import')).toBe(true)
+    expect(await cm.check('https://b.fr/x', 'import')).toBe(false)
   })
 })
 

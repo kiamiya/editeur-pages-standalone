@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import SftpClient from 'ssh2-sftp-client'
-import type { Article, Content, ContentType, EventContent, Page, ProjectConfig, SiteConfig, Taxonomy } from '@shared/model'
+import { secretKeyOf, type Article, type Content, type ContentType, type EventContent, type Page, type ProjectConfig, type SiteConfig, type Taxonomy } from '@shared/model'
 import { BLOCKS_CSS, RUNTIME_JS, renderBlocks } from '@shared/blocks'
 import { eventsToIcs } from '@shared/ics'
 import { escapeHtml, newId } from '@shared/util'
@@ -14,6 +14,7 @@ import { MediaLibrary } from './media/library'
 import { SecretVault } from './secrets'
 import { ConsentManager } from './consent'
 import { createConnector } from './connectors'
+import { isAvailable } from '@shared/catalog'
 import type { Connector, OutgoingContent } from './connectors/types'
 import { ConnectorError } from './connectors/types'
 import { StaticConnector } from './connectors/static'
@@ -33,23 +34,30 @@ let scheduler: LocalScheduler | null = null
 
 const userFile = (name: string) => join(app.getPath('userData'), name)
 const vault = () => new SecretVault(userFile('secrets.json'), safeStorage)
+const CONSENT_DETAIL = {
+  import: 'L’éditeur va télécharger des pages et des images de ce site pour les convertir en contenus modifiables. Il respecte robots.txt et limite le rythme à une page par seconde.',
+  template: 'L’éditeur va télécharger une page de ce site et ses feuilles de style pour construire l’aperçu fidèle.',
+  pull: 'L’éditeur va lire les contenus de ce site avec votre compte (liste, textes et images) pour les récupérer dans le projet.'
+} as const
+
+// Demandée la première fois que l'utilisateur demande de lire un site ; l'accord est ensuite mémorisé pour ce site.
 const consent = () =>
   new ConsentManager(userFile('autorisations-analyse.json'), async ({ origin, purpose }) => {
     const r = await dialog.showMessageBox(win!, {
       type: 'question',
-      title: 'Autorisation d’analyse du site',
-      message: `Autoriser l’éditeur à analyser ${origin} ?`,
-      detail:
-        purpose === 'import'
-          ? 'L’éditeur va télécharger des pages et des images de ce site pour les convertir en contenus modifiables. Il respecte robots.txt et limite le rythme à une page par seconde.'
-          : 'L’éditeur va télécharger une page de ce site et ses feuilles de style pour construire l’aperçu fidèle.',
+      title: 'Autorisation de lecture du site',
+      message: `Autoriser l’éditeur à lire ${origin} ?`,
+      detail: `${CONSENT_DETAIL[purpose]}\n\nCette question n’est posée qu’une fois par site. Vous pourrez retirer l’autorisation dans « Outils connectés ».`,
       buttons: ['Autoriser', 'Refuser'],
       defaultId: 0,
-      cancelId: 1,
-      checkboxLabel: 'Se souvenir de ma réponse pour ce site'
+      cancelId: 1
     })
-    return { allow: r.response === 0, remember: r.checkboxChecked }
+    return { allow: r.response === 0 }
   })
+
+async function requireConsent(url: string, purpose: 'import' | 'template' | 'pull') {
+  if (!(await consent().check(url, purpose))) throw new ConnectorError(`Lecture de ${new URL(url).origin} refusée : rien n’a été téléchargé.`)
+}
 
 function need(): { store: ProjectStore; library: MediaLibrary } {
   if (!store || !library) throw new Error('Aucun projet ouvert.')
@@ -62,13 +70,13 @@ function send(channel: 'progress' | 'scheduler', msg: string) {
 
 async function activeSite(): Promise<{ cfg: ProjectConfig; site: SiteConfig }> {
   const cfg = await need().store.getConfig()
-  const site = cfg.sites.find((s) => s.id === cfg.activeSiteId) ?? cfg.sites[0]
-  if (!site) throw new ConnectorError('Aucun site cible configuré : ajoutez-en un dans Réglages.')
+  const site = cfg.sites.find((s) => s.id === cfg.activeSiteId) ?? cfg.sites.find((s) => isAvailable(s.connector))
+  if (!site) throw new ConnectorError('Aucun site cible : branchez un outil dans « Outils connectés ».')
   return { cfg, site }
 }
 
 async function connectorFor(site: SiteConfig): Promise<Connector> {
-  const secret = await vault().get(site.secretKey)
+  const secret = await vault().get(secretKeyOf(site))
   return createConnector(site, {
     ctx: { fetch: (input, init) => net.fetch(input as string, init) },
     secret,
@@ -206,6 +214,9 @@ function registerIpc() {
     return setProject(await ProjectStore.open(r.filePaths[0]))
   })
   h('project:saveConfig', async (cfg: ProjectConfig) => {
+    // Un outil retiré emporte son identifiant : on l'efface du coffre du poste.
+    const before = await need().store.getConfig()
+    for (const old of before.sites) if (!cfg.sites.some((s) => s.id === old.id)) await vault().delete(secretKeyOf(old))
     await need().store.saveConfig(cfg)
     if (store) await setProject(store)
   })
@@ -323,7 +334,7 @@ function registerIpc() {
   // ---------- Aperçu ----------
   h('preview:render', (c: Content, mode: 'template' | 'generic') => renderPreview(c, mode))
   h('preview:capture', async (type: ContentType, url: string, selector?: string) => {
-    if (!(await consent().check(url, 'template'))) return { ok: false, message: 'Analyse refusée : aucun accès au site.' }
+    if (!(await consent().check(url, 'template'))) return { ok: false, message: 'Lecture du site refusée : rien n’a été téléchargé.' }
     try {
       const get = async (u: string) => {
         const r = await net.fetch(u, { headers: { 'User-Agent': USER_AGENT } })
@@ -367,25 +378,22 @@ function registerIpc() {
   })
 
   // ---------- Sites ----------
-  h('sites:setSecret', async (siteId: string, secret: string) => {
-    const cfg = await need().store.getConfig()
-    const site = cfg.sites.find((s) => s.id === siteId)
-    if (!site) throw new Error('Site introuvable')
-    site.secretKey ??= `site:${site.id}`
-    await vault().set(site.secretKey, secret)
-    await need().store.saveConfig(cfg)
-  })
-  h('sites:hasSecret', async (siteId: string) => {
+  // Le secret est rangé sous une clé déduite de l'identifiant de l'outil : on peut l'enregistrer avant même d'enregistrer les réglages.
+  const keyFor = async (siteId: string) => {
     const site = (await need().store.getConfig()).sites.find((s) => s.id === siteId)
-    return !!site?.secretKey && (await vault().has(site.secretKey))
-  })
-  h('sites:test', async (siteId: string) => {
+    return secretKeyOf(site ?? { id: siteId })
+  }
+  h('sites:setSecret', async (siteId: string, secret: string) => vault().set(await keyFor(siteId), secret))
+  h('sites:deleteSecret', async (siteId: string) => vault().delete(await keyFor(siteId)))
+  h('sites:hasSecret', async (siteId: string) => vault().has(await keyFor(siteId)))
+  h('sites:test', async (siteId: string, draft?: SiteConfig) => {
     try {
-      const site = (await need().store.getConfig()).sites.find((s) => s.id === siteId)
-      if (!site) throw new Error('Site introuvable')
+      // Test sur la configuration en cours de saisie si elle est fournie : pas besoin d'enregistrer avant de tester.
+      const site = draft ?? (await need().store.getConfig()).sites.find((s) => s.id === siteId)
+      if (!site) throw new Error('Outil introuvable')
       const c = await connectorFor(site)
       const { account } = await c.connect()
-      return { ok: true, message: `Connexion réussie (compte : ${account}).`, capabilities: c.describe() }
+      return { ok: true, message: `Connexion réussie (compte : ${account}).`, account, capabilities: c.describe() }
     } catch (e) {
       return { ok: false, message: (e as Error).message }
     }
@@ -400,6 +408,7 @@ function registerIpc() {
   })
   h('sites:listRemote', async (type: ContentType) => {
     const { site } = await activeSite()
+    await requireConsent(site.baseUrl, 'pull')
     const items = await (await connectorFor(site)).listRemote(type, { status: 'any' })
     const local = await need().store.listContents()
     return items.map((it) => ({ ...it, localId: local.find((c) => c.remote?.id === it.id && c.type === type)?.id }))
@@ -407,6 +416,7 @@ function registerIpc() {
   h('sites:pull', async (type: ContentType, remoteId: string) => {
     const { store, library } = need()
     const { site, cfg } = await activeSite()
+    await requireConsent(site.baseUrl, 'pull')
     const conn = await connectorFor(site)
     const p = await conn.pull(type, remoteId)
     const conv = htmlToBlocks(p.html, p.url)
@@ -426,6 +436,7 @@ function registerIpc() {
       if (p.categoryRemoteIds) content.categoryIds = mapIds(p.categoryRemoteIds)
       if (p.tagRemoteIds) content.tagIds = mapIds(p.tagRemoteIds)
     }
+    if (content.type === 'event' && p.event) Object.assign(content, p.event)
     return store.saveContent(content, { label: 'Récupéré depuis le site' })
   })
 
@@ -443,14 +454,14 @@ function registerIpc() {
 
   // ---------- Reprise de l'existant ----------
   h('importer:discover', async (siteUrl: string) => {
-    if (!(await consent().check(siteUrl, 'import'))) return { ok: false, urls: [], message: 'Analyse refusée : aucun accès au site.' }
+    if (!(await consent().check(siteUrl, 'import'))) return { ok: false, urls: [], message: 'Lecture du site refusée : rien n’a été téléchargé.' }
     const imp = new SiteImporter(need().store, need().library, (i, init) => net.fetch(i as string, init))
     const urls = await imp.discover(siteUrl)
     return { ok: true, urls, message: urls.length ? undefined : 'Aucun plan du site (sitemap.xml) trouvé : collez la liste des adresses à importer.' }
   })
   h('importer:run', async (opts: { urls: string[]; type: 'article' | 'page'; selector?: string }) => {
     const origins = [...new Set(opts.urls.map((u) => new URL(u).origin))]
-    for (const o of origins) if (!(await consent().check(o, 'import'))) return { ok: false, message: `Analyse de ${o} refusée.` }
+    for (const o of origins) if (!(await consent().check(o, 'import'))) return { ok: false, message: `Lecture de ${o} refusée : rien n’a été téléchargé.` }
     const cfg = await need().store.getConfig()
     const imp = new SiteImporter(need().store, need().library, (i, init) => net.fetch(i as string, init))
     const report = await imp.run({ ...opts, locale: cfg.defaultLocale, onProgress: (d, t, u) => send('progress', `Import ${d + 1}/${t} : ${u}`) })
@@ -462,6 +473,10 @@ function registerIpc() {
   h('consent:forget', (origin: string) => consent().forget(origin))
 
   // ---------- Divers ----------
+  h('dialog:pickPath', async (kind: 'folder' | 'file') => {
+    const r = await dialog.showOpenDialog(win!, { properties: kind === 'folder' ? ['openDirectory', 'createDirectory'] : ['openFile'] })
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  })
   h('shell:open', (url: string) => (/^https?:\/\//.test(url) ? shell.openExternal(url) : undefined))
 }
 

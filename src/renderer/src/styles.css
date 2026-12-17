@@ -195,3 +195,10 @@ input.h4 { font-size: 1.1rem; font-weight: 600; }
 .cal-item.event { font-weight: 600; }
 .legend .cal-item { display: inline-block; margin-right: .5rem; }
 .month { min-width: 140px; text-align: center; text-transform: capitalize; }
+
+/* Outils connectés */
+.tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.tool-tile { border: 1px solid var(--border); background: #fff; padding: .75rem; display: flex; flex-direction: column; gap: .5rem; }
+.tool-tile p { margin: 0; flex: 1; }
+.tool-tile button { align-self: flex-start; }
+.tool-form { border-left: 4px solid var(--accent); }

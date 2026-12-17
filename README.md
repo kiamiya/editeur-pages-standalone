@@ -30,26 +30,26 @@ Prérequis : Node.js 22 ou plus. L’installeur se construit sous Windows (ou en
 | B04 Documents | Import PDF et bureautique (20 Mo max), bloc document avec nom et poids ; export PDF / HTML d’un contenu ; sauvegarde complète |
 | B08 Calendrier | Type Événement (agenda public, export .ics) et calendrier éditorial mensuel |
 
-Également : 10 dernières versions par contenu avec restauration, enregistrement automatique, aperçu fidèle (gabarit capturé du site, thème générique, aperçu réel sur le site), bascule ordinateur / tablette / mobile, SEO (titre, méta-description proposée automatiquement, mots-clés), multilingue avec traductions liées, détection des conflits entre postes, programmation (déléguée à WordPress, sinon locale), reprise du site existant avec autorisation à chaque analyse (option « se souvenir »), respect de robots.txt, texte alternatif obligatoire et contrôle de la hiérarchie des titres.
+Également : 10 dernières versions par contenu avec restauration, enregistrement automatique, aperçu fidèle (gabarit capturé du site, thème générique, aperçu réel sur le site), bascule ordinateur / tablette / mobile, SEO (titre, méta-description proposée automatiquement, mots-clés), multilingue avec traductions liées, détection des conflits entre postes, programmation (déléguée à WordPress, sinon locale), reprise du site existant avec autorisation demandée la première fois que l’utilisateur demande de lire un site, panneau « Outils connectés » pour brancher et configurer tous les outils, respect de robots.txt, texte alternatif obligatoire et contrôle de la hiérarchie des titres.
 
 ## Architecture
 
 ```
-src/shared/      modèle de données, rendu HTML des blocs, contrôles, .ics (commun aux deux processus)
+src/shared/      modèle de données, rendu HTML des blocs, contrôles, .ics, catalogue des outils branchables (catalog.ts)
 src/main/        processus principal Electron
   project/       dossier de projet (JSON, versions)
   media/         médiathèque et formats (sharp)
-  connectors/    contrat commun + WordPress, REST générique, export statique (SFTP)
+  connectors/    contrat commun + WordPress (avec extensions d’agenda : wpEvents.ts), REST générique, export statique (SFTP)
   publish.ts     ordre de publication : médias → catégories/tags → contenu, conflits, déduplication
   preview/       capture du gabarit et assemblage de l’aperçu
   importer/      reprise du site (sitemap, robots.txt, conversion HTML → blocs)
-  consent.ts     autorisation avant toute analyse de site
+  consent.ts     autorisation demandée la première fois qu’on lit un site, puis retenue
   secrets.ts     coffre chiffré (safeStorage, DPAPI sous Windows)
   scheduler.ts   publication programmée locale
   updater.ts     mises à jour automatiques (releases GitHub)
 src/preload/     pont sécurisé vers l’interface
 src/renderer/    interface React
-tests/           tests Vitest (43)
+tests/           tests Vitest (57)
 ```
 
 Le HTML produit par `src/shared/blocks.ts` est la spécification HTML de chaque bloc. Un site qui reçoit les blocs en JSON doit les afficher avec ce même HTML pour garder un rendu fidèle. Le script `RUNTIME_JS` et la feuille `BLOCKS_CSS` (vidéos chargées au clic, carrousel) doivent être chargés une fois par le site ; l’export statique les dépose dans `assets/`.
@@ -57,12 +57,12 @@ Le HTML produit par `src/shared/blocks.ts` est la spécification HTML de chaque 
 ## Hypothèses à valider
 
 1. **Coffre des identifiants** : chiffrement par `safeStorage` d’Electron (DPAPI, lié à la session Windows) plutôt que le Gestionnaire d’identifiants Windows. La sécurité est équivalente pour l’utilisateur et le code est plus simple à maintenir.
-2. **Événements sur WordPress** : WordPress n’a pas de type « événement ». La publication des événements y demande une extension d’agenda qui expose un type de contenu dans l’API REST (réglage « Base REST des événements »).
+2. **Événements sur WordPress** : WordPress n’a pas de type « événement ». Dans « Outils connectés › WordPress › Extension d’agenda », l’utilisateur choisit The Events Calendar (API native `tribe/events/v1`) ou toute autre extension dont le type est exposé à l’API (Events Manager, Modern Events Calendar, ACF…), avec la correspondance de ses champs de date, lieu et inscription. Les formats de The Events Calendar viennent de sa documentation publique : à vérifier sur un site réel.
 3. **Champs SEO sur WordPress** : titre et méta-description SEO ne sont pas envoyés à WordPress (Yoast ou Rank Math ne les exposent pas en écriture par défaut). Ils servent à l’export statique et au connecteur REST.
 4. **Script des blocs sur WordPress** : les vidéos au clic et le carrousel ont besoin de `RUNTIME_JS` sur le site. Sans lui, la vidéo s’ouvre sur YouTube ou Vimeo et le carrousel s’affiche en liste.
 5. **Export statique** : dépôt par dossier local et SFTP. Le dépôt par Git est prévu mais pas encore développé.
 6. **Mises à jour automatiques** : via les releases GitHub du dépôt (`src/main/updater.ts`). La CI construit l’installeur à chaque push ; un tag `v*` crée une release brouillon, que Kia publie pour la diffuser.
-7. **Signature de l’installeur** : un certificat de signature de code est nécessaire, à fournir par le client.
+7. **Signature de l’installeur** : un certificat de signature de code sera nécessaire ; la question se pose à la release client, pas avant.
 
 ## Hors de cette version
 

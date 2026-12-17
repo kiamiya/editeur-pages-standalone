@@ -1,21 +1,9 @@
-// Réglages du projet : sites cibles et connecteurs, aperçu fidèle, langues, formats imposés, charte, autorisations.
+// Réglages du projet : langues, aperçu fidèle, formats imposés, charte, sauvegarde.
+// Les sites cibles, connecteurs, identifiants et autorisations de lecture sont dans « Outils connectés » (Tools.tsx).
 import { useEffect, useState } from 'react'
-import type { ConnectorKind, ContentType, MediaFormat, ProjectConfig, SiteConfig } from '@shared/model'
-import { newId } from '@shared/util'
+import type { ContentType, MediaFormat, ProjectConfig } from '@shared/model'
+import { isAvailable, toolFor } from '@shared/catalog'
 import { api, useApp } from '../state'
-
-const CONNECTORS: Record<ConnectorKind, string> = { wordpress: 'WordPress', rest: 'API REST générique', static: 'Export statique (dossier / SFTP)' }
-
-const REST_EXAMPLE = {
-  auth: { type: 'bearer' },
-  routes: { article: { list: 'GET /api/articles', get: 'GET /api/articles/{id}', create: 'POST /api/articles', update: 'PUT /api/articles/{id}', delete: 'DELETE /api/articles/{id}' } },
-  mediaRoute: 'POST /api/media',
-  fieldMap: { title: 'title', slug: 'slug', html: 'body', status: 'status', publishAt: 'publish_at', excerpt: 'summary', categories: 'categories', tags: 'tags', coverUrl: 'image' },
-  statusMap: { draft: 'draft', published: 'published', scheduled: 'scheduled' },
-  response: { id: 'id', url: 'url', modifiedAt: 'updated_at' },
-  remoteDrafts: true,
-  scheduling: false
-}
 
 export function Settings() {
   const { config, saveConfig, toast } = useApp()
@@ -55,216 +43,18 @@ export function Settings() {
         </label>
       </div>
 
-      <SitesPanel cfg={cfg} setCfg={setCfg} dirty={dirty} />
+      <ToolsPointer />
       <TemplatePanel dirty={dirty} />
       <FormatsPanel cfg={cfg} setCfg={setCfg} />
       <ThemePanel cfg={cfg} setCfg={setCfg} />
-      <ConsentPanel />
       <BackupPanel />
     </section>
   )
 }
 
-function SitesPanel({ cfg, setCfg, dirty }: { cfg: ProjectConfig; setCfg(c: ProjectConfig): void; dirty: boolean }) {
-  const { toast } = useApp()
-  const updateSite = (s: SiteConfig) => setCfg({ ...cfg, sites: cfg.sites.map((x) => (x.id === s.id ? s : x)) })
-  const add = () => {
-    const s: SiteConfig = { id: newId('s'), name: 'Site', baseUrl: 'https://', connector: 'wordpress', output: 'html', settings: {} }
-    setCfg({ ...cfg, sites: [...cfg.sites, s], activeSiteId: cfg.activeSiteId ?? s.id })
-  }
-  return (
-    <div className="panel">
-      <div className="row between">
-        <h2>Sites cibles et connecteurs</h2>
-        <button onClick={add}>Ajouter un site</button>
-      </div>
-      <p className="muted">Vos identifiants sont chiffrés sur ce poste (coffre Windows) et ne sont jamais enregistrés dans le dossier de projet.</p>
-      {cfg.sites.map((s) => (
-        <div key={s.id} className="card fields">
-          <div className="row">
-            <label className="inline">
-              <input type="radio" name="active" checked={(cfg.activeSiteId ?? cfg.sites[0]?.id) === s.id} onChange={() => setCfg({ ...cfg, activeSiteId: s.id })} /> Site actif
-            </label>
-            <span className="spacer" />
-            <button className="link danger" onClick={() => setCfg({ ...cfg, sites: cfg.sites.filter((x) => x.id !== s.id) })}>
-              Retirer
-            </button>
-          </div>
-          <div className="row">
-            <label>
-              Nom
-              <input value={s.name} onChange={(e) => updateSite({ ...s, name: e.target.value })} />
-            </label>
-            <label className="grow">
-              Adresse du site
-              <input value={s.baseUrl} onChange={(e) => updateSite({ ...s, baseUrl: e.target.value })} />
-            </label>
-            <label>
-              Connecteur
-              <select value={s.connector} onChange={(e) => updateSite({ ...s, connector: e.target.value as ConnectorKind, settings: e.target.value === 'rest' ? structuredClone(REST_EXAMPLE) : {} })}>
-                {Object.entries(CONNECTORS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Format envoyé
-              <select value={s.output} onChange={(e) => updateSite({ ...s, output: e.target.value as 'html' | 'blocks' })}>
-                <option value="html">HTML mis en forme</option>
-                <option value="blocks" disabled={s.connector !== 'rest'}>
-                  Blocs structurés (JSON)
-                </option>
-              </select>
-            </label>
-          </div>
-          {s.connector === 'wordpress' && <WordPressFields s={s} update={updateSite} />}
-          {s.connector === 'rest' && <RestFields s={s} update={updateSite} />}
-          {s.connector === 'static' && <StaticFields s={s} update={updateSite} />}
-          <SecretField site={s} disabled={dirty} />
-          <button
-            disabled={dirty}
-            title={dirty ? 'Enregistrez d’abord les réglages' : undefined}
-            onClick={async () => {
-              const r = await api.sites.test(s.id)
-              toast(r.message, r.ok ? 'success' : 'error')
-            }}
-          >
-            Tester la connexion
-          </button>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function WordPressFields({ s, update }: { s: SiteConfig; update(s: SiteConfig): void }) {
-  const st = s.settings as { username?: string; apiRoot?: string; eventsRestBase?: string }
-  const set = (p: Partial<typeof st>) => update({ ...s, settings: { ...st, ...p } })
-  return (
-    <div className="row">
-      <label>
-        Identifiant WordPress
-        <input value={st.username ?? ''} onChange={(e) => set({ username: e.target.value })} />
-      </label>
-      <label>
-        Base REST des événements (facultatif)
-        <input value={st.eventsRestBase ?? ''} onChange={(e) => set({ eventsRestBase: e.target.value || undefined })} placeholder="ex. evenements" />
-      </label>
-      <label className="grow">
-        Racine de l’API (si différente de /wp-json)
-        <input value={st.apiRoot ?? ''} onChange={(e) => set({ apiRoot: e.target.value || undefined })} />
-      </label>
-    </div>
-  )
-}
-
-function RestFields({ s, update }: { s: SiteConfig; update(s: SiteConfig): void }) {
-  const [text, setText] = useState(JSON.stringify(s.settings, null, 2))
-  const [err, setErr] = useState('')
-  return (
-    <label>
-      Paramétrage de l’API (routes, authentification, correspondance des champs)
-      <textarea
-        className="code"
-        rows={16}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value)
-          try {
-            update({ ...s, settings: JSON.parse(e.target.value) })
-            setErr('')
-          } catch {
-            setErr('JSON invalide')
-          }
-        }}
-      />
-      {err && <span className="issue">{err}</span>}
-      <small className="muted">
-        Routes au format « MÉTHODE /chemin/{'{id}'} ». Types d’authentification : none, bearer, header (avec headerName), basic (avec username). Champs disponibles : title, slug, html, blocks, status, publishAt, excerpt, locale, categories, tags, coverId, coverUrl, seoTitle, seoDescription, seoImage, startAt, endAt, allDay, location, eventType, registrationUrl, parentId.
-      </small>
-    </label>
-  )
-}
-
-function StaticFields({ s, update }: { s: SiteConfig; update(s: SiteConfig): void }) {
-  const st = s.settings as { outDir?: string; sftp?: { host: string; port?: number; username: string; remoteDir: string; privateKeyPath?: string } }
-  const sftp = st.sftp
-  const set = (p: Partial<typeof st>) => update({ ...s, settings: { ...st, ...p } })
-  return (
-    <div className="fields">
-      <label>
-        Dossier local de génération
-        <input value={st.outDir ?? ''} onChange={(e) => set({ outDir: e.target.value })} placeholder="C:\Users\…\site-export" />
-      </label>
-      <label className="inline">
-        <input type="checkbox" checked={!!sftp} onChange={(e) => set({ sftp: e.target.checked ? { host: '', username: '', remoteDir: '/var/www/html' } : undefined })} /> Déposer aussi sur le serveur par SFTP
-      </label>
-      {sftp && (
-        <div className="row">
-          <label>
-            Serveur
-            <input value={sftp.host} onChange={(e) => set({ sftp: { ...sftp, host: e.target.value } })} />
-          </label>
-          <label>
-            Port
-            <input type="number" value={sftp.port ?? 22} onChange={(e) => set({ sftp: { ...sftp, port: Number(e.target.value) } })} style={{ width: 80 }} />
-          </label>
-          <label>
-            Utilisateur
-            <input value={sftp.username} onChange={(e) => set({ sftp: { ...sftp, username: e.target.value } })} />
-          </label>
-          <label>
-            Dossier distant
-            <input value={sftp.remoteDir} onChange={(e) => set({ sftp: { ...sftp, remoteDir: e.target.value } })} />
-          </label>
-          <label className="grow">
-            Clé privée (facultatif)
-            <input value={sftp.privateKeyPath ?? ''} onChange={(e) => set({ sftp: { ...sftp, privateKeyPath: e.target.value || undefined } })} />
-          </label>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function SecretField({ site, disabled }: { site: SiteConfig; disabled: boolean }) {
-  const { toast } = useApp()
-  const [has, setHas] = useState(false)
-  const [value, setValue] = useState('')
-  useEffect(() => {
-    void api.sites.hasSecret(site.id).then(setHas).catch(() => setHas(false))
-  }, [site.id])
-  const label = site.connector === 'wordpress' ? 'Mot de passe d’application WordPress' : site.connector === 'rest' ? 'Jeton ou clé d’API' : 'Mot de passe SFTP (ou phrase de passe de la clé)'
-  return (
-    <label>
-      {label} {has && <span className="tag">enregistré</span>}
-      <div className="row">
-        <input type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder={has ? '••••••••' : ''} autoComplete="off" />
-        <button
-          disabled={disabled || !value}
-          onClick={async () => {
-            try {
-              await api.sites.setSecret(site.id, value)
-              setValue('')
-              setHas(true)
-              toast('Identifiant chiffré et enregistré sur ce poste.', 'success')
-            } catch (e) {
-              toast((e as Error).message, 'error')
-            }
-          }}
-        >
-          Enregistrer
-        </button>
-      </div>
-    </label>
-  )
-}
-
 function TemplatePanel({ dirty }: { dirty: boolean }) {
   const { config, toast } = useApp()
-  const site = config.sites.find((s) => s.id === config.activeSiteId) ?? config.sites[0]
+  const site = config.sites.find((s) => s.id === config.activeSiteId) ?? config.sites.find((s) => isAvailable(s.connector))
   const [type, setType] = useState<ContentType>('article')
   const [url, setUrl] = useState('')
   const [selector, setSelector] = useState('')
@@ -392,39 +182,6 @@ function ThemePanel({ cfg, setCfg }: { cfg: ProjectConfig; setCfg(c: ProjectConf
   )
 }
 
-function ConsentPanel() {
-  const [list, setList] = useState<Record<string, 'allow' | 'deny'>>({})
-  useEffect(() => {
-    void api.consent.list().then(setList)
-  }, [])
-  const entries = Object.entries(list)
-  return (
-    <div className="panel">
-      <h2>Autorisations d’analyse mémorisées</h2>
-      {entries.length === 0 ? (
-        <p className="muted">Aucune : l’autorisation sera demandée avant chaque analyse.</p>
-      ) : (
-        <ul>
-          {entries.map(([origin, d]) => (
-            <li key={origin}>
-              {origin} : {d === 'allow' ? 'autorisé' : 'refusé'}{' '}
-              <button
-                className="link"
-                onClick={async () => {
-                  await api.consent.forget(origin)
-                  setList(await api.consent.list())
-                }}
-              >
-                Oublier
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
 function BackupPanel() {
   const { toast } = useApp()
   return (
@@ -432,6 +189,23 @@ function BackupPanel() {
       <h2>Sauvegarde</h2>
       <p className="muted">Copie complète du dossier de projet (contenus, versions, médiathèque, gabarits). Les identifiants ne sont pas inclus.</p>
       <button onClick={async () => (await api.contents.backup()) && toast('Sauvegarde créée.', 'success')}>Sauvegarder le projet…</button>
+    </div>
+  )
+}
+
+function ToolsPointer() {
+  const { config, go } = useApp()
+  const site = config.sites.find((s) => s.id === config.activeSiteId)
+  return (
+    <div className="panel">
+      <div className="row between">
+        <h2>Sites cibles et outils</h2>
+        <button onClick={() => go({ name: 'tools' })}>Ouvrir les outils connectés</button>
+      </div>
+      <p className="muted">
+        {site ? `Les publications partent vers ${site.name} (${toolFor(site.connector).label}). ` : 'Aucun site cible : branchez un outil pour publier. '}
+        Connecteurs, identifiants et autorisations de lecture se règlent dans « Outils connectés ».
+      </p>
     </div>
   )
 }

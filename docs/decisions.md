@@ -23,6 +23,8 @@ Décisions prises par Kia pendant le cadrage et le lancement, le 17 décembre 20
 | Connecteurs lot 2 | Joomla, Drupal, CMS headless |
 | Connecteurs lot 3 | Shopify, Wix, Webflow (API Wix et Squarespace à vérifier) |
 | Travail à plusieurs | Le **CMS du site cible est la référence commune** pour les brouillons partagés (brouillon distant + récupération). Pour le REST générique et l'export statique, partage par fichier **.json** |
+| Configuration des outils | Un **panneau « Outils connectés »** où l’utilisateur branche et configure tous ses outils : WordPress, API REST, dossier et SFTP, puis Joomla, Drupal, headless, Shopify, Wix, Webflow, Squarespace. Les outils prévus se configurent déjà. Identifiants dans le coffre DPAPI du poste, jamais dans le projet (17/12) |
+| Agenda sur WordPress | Pas d’extension imposée : The Events Calendar par son API, ou toute extension à type personnalisé exposé à l’API, réglable dans le panneau (17/12) |
 | Programmation | Déléguée au CMS quand il sait le faire ; sinon publication **seulement si l'éditeur est ouvert** à l'heure prévue (accepté) |
 
 ## Contenus et données
@@ -32,11 +34,12 @@ Décisions prises par Kia pendant le cadrage et le lancement, le 17 décembre 20
 | Formulaires | Envoi par e-mail à une adresse définie ; **aucune réponse stockée ni exportée** par l'éditeur ; anti-robot invisible ; pas de pièce jointe |
 | Médias | **20 Mo max** par fichier ; hébergement **hors projet** (sur le site cible) |
 | Vidéos | YouTube et Vimeo seulement, **chargées au clic** (aucun cookie avant) |
-| Analyse du site existant | Uniquement **après autorisation de l'utilisateur à chaque fois**, avec option « Se souvenir de ma réponse » par site |
+| Lecture du site existant | Autorisation **demandée à l’utilisateur dans l’application la première fois qu’il demande de lire son site**, puis retenue pour ce site (révocable dans « Outils connectés ») ; un refus n’est pas retenu (précisé par Kia le 17/12, remplace « à chaque fois ») |
 | Hors périmètre | Réception et stockage des réponses aux formulaires, RGPD de ces réponses, consentement cookies, redirections : à la charge du site |
 
 ## Organisation
 
 - Dépôt `kiamiya/editeur-pages-standalone`, livraison par pull request. Rendu **public** par Kia le 17/12 ; les mises à jour automatiques lisent donc les releases sans jeton.
+- Signature de l’installeur : question à trancher **au moment de la release client**, pas avant (17/12).
 - Mises à jour : la CI publie les installeurs en release **brouillon** ; Kia publie la release pour la diffuser aux postes.
 - L'accès GitHub de Claude dans le cloud ne voit pas le compte `kiamiya`, et l'exécution à distance sur le PC de Kia est désactivée pour l'organisation : le code est livré en bundle Git avec un script PowerShell que Kia lance sur son poste (`gh` déjà connecté).

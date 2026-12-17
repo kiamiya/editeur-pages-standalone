@@ -1,17 +1,23 @@
-// Autorisation avant toute analyse d'un site (reprise de contenus, capture du gabarit).
-// Demandée à chaque fois, sauf si l'utilisateur a coché « Se souvenir de ma réponse pour ce site ».
+// Autorisation avant toute lecture d'un site (reprise de contenus, capture du gabarit, récupération depuis le site).
+// Décision de Kia (17/12/2026) : l'autorisation est demandée à l'utilisateur, dans l'application, la première fois
+// qu'il demande de lire un site. Une autorisation donnée est mémorisée pour ce site (révocable dans « Outils connectés ») ;
+// un refus n'est pas mémorisé : la question sera reposée à la prochaine demande.
 import { promises as fs } from 'node:fs'
 import { writeJsonAtomic } from './project/store'
 
-export type ConsentDecision = 'allow' | 'deny'
-export type ConsentPurpose = 'import' | 'template'
+export type ConsentPurpose = 'import' | 'template' | 'pull'
 
 export interface ConsentPrompt {
   origin: string
   purpose: ConsentPurpose
 }
 
-export type AskFn = (p: ConsentPrompt) => Promise<{ allow: boolean; remember: boolean }>
+export interface ConsentRecord {
+  allowedAt: string
+  purpose: ConsentPurpose
+}
+
+export type AskFn = (p: ConsentPrompt) => Promise<{ allow: boolean }>
 
 export class ConsentManager {
   constructor(
@@ -19,12 +25,20 @@ export class ConsentManager {
     private ask: AskFn
   ) {}
 
-  async remembered(): Promise<Record<string, ConsentDecision>> {
+  /** Sites autorisés. Les anciens fichiers (« allow » / « deny ») sont relus : seul « allow » vaut autorisation. */
+  async remembered(): Promise<Record<string, ConsentRecord>> {
+    let raw: Record<string, unknown> = {}
     try {
-      return JSON.parse(await fs.readFile(this.file, 'utf8'))
+      raw = JSON.parse(await fs.readFile(this.file, 'utf8'))
     } catch {
       return {}
     }
+    const out: Record<string, ConsentRecord> = {}
+    for (const [origin, v] of Object.entries(raw)) {
+      if (v === 'allow') out[origin] = { allowedAt: '', purpose: 'import' }
+      else if (v && typeof v === 'object' && 'allowedAt' in v) out[origin] = v as ConsentRecord
+    }
+    return out
   }
 
   async forget(origin: string): Promise<void> {
@@ -33,16 +47,16 @@ export class ConsentManager {
     await writeJsonAtomic(this.file, all)
   }
 
-  /** Renvoie true si l'analyse du site est autorisée. */
+  /** Renvoie true si la lecture du site est autorisée ; ne pose la question que si ce site n'a jamais été autorisé. */
   async check(url: string, purpose: ConsentPurpose): Promise<boolean> {
     const origin = new URL(url).origin
     const all = await this.remembered()
-    if (all[origin]) return all[origin] === 'allow'
-    const answer = await this.ask({ origin, purpose })
-    if (answer.remember) {
-      all[origin] = answer.allow ? 'allow' : 'deny'
+    if (all[origin]) return true
+    const { allow } = await this.ask({ origin, purpose })
+    if (allow) {
+      all[origin] = { allowedAt: new Date().toISOString(), purpose }
       await writeJsonAtomic(this.file, all)
     }
-    return answer.allow
+    return allow
   }
 }

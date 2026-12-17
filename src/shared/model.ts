@@ -193,7 +193,8 @@ export interface MediaFormat {
   maxKb?: number
 }
 
-export type ConnectorKind = 'wordpress' | 'rest' | 'static'
+/** Outils branchables. Seuls wordpress, rest et static publient au lot 1 ; les autres se configurent déjà (voir shared/catalog.ts). */
+export type ConnectorKind = 'wordpress' | 'rest' | 'static' | 'joomla' | 'drupal' | 'headless' | 'shopify' | 'wix' | 'webflow' | 'squarespace'
 export type OutputFormat = 'html' | 'blocks'
 
 export interface SiteConfig {
@@ -204,7 +205,7 @@ export interface SiteConfig {
   output: OutputFormat
   /** Paramètres propres au connecteur (jamais de secret ici). */
   settings: Record<string, unknown>
-  /** Clé du secret dans le coffre local (mot de passe d'application, jeton…). */
+  /** Clé du secret dans le coffre local (mot de passe d'application, jeton…). Par défaut « site:<id> » (voir secretKeyOf). */
   secretKey?: string
   template?: TemplateConfig
 }
@@ -270,4 +271,9 @@ export function newProjectConfig(name: string): ProjectConfig {
       ]
     }
   }
+}
+
+/** Clé du secret d'un outil branché dans le coffre du poste. */
+export function secretKeyOf(site: Pick<SiteConfig, 'id' | 'secretKey'>): string {
+  return site.secretKey ?? `site:${site.id}`
 }
