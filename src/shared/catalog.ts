@@ -3,7 +3,7 @@
 // Les secrets (mot de passe, jeton, clé d'API) ne figurent jamais dans les réglages : ils vont dans le coffre DPAPI du poste.
 import type { ConnectorKind, OutputFormat } from './model'
 
-export type Availability = 'disponible' | 'lot2' | 'lot3'
+export type Availability = 'disponible' | 'lot2' | 'lot3' | 'indisponible'
 export type Family = 'cms' | 'headless' | 'commerce' | 'constructeur' | 'api' | 'fichiers'
 
 export interface FieldDef {
@@ -52,7 +52,8 @@ export const FAMILY_LABELS: Record<Family, string> = {
 export const AVAILABILITY_LABELS: Record<Availability, string> = {
   disponible: 'Disponible',
   lot2: 'Prévu au lot 2',
-  lot3: 'Prévu au lot 3'
+  lot3: 'Prévu au lot 3',
+  indisponible: 'Pas d’API de publication'
 }
 
 const REST_EXAMPLE = {
@@ -230,53 +231,97 @@ export const TOOLS: ToolDescriptor[] = [
     kind: 'shopify',
     label: 'Shopify',
     family: 'commerce',
-    availability: 'lot3',
-    description: 'Blog et pages d’une boutique Shopify (API Admin).',
+    availability: 'disponible',
+    description: 'Articles de blog et pages d’une boutique Shopify (API Admin GraphQL). Brouillons et programmation gérés par la boutique.',
     urlLabel: 'Adresse de la boutique',
     urlPlaceholder: 'https://ma-boutique.myshopify.com',
-    secret: { label: 'Jeton d’accès API Admin', help: 'Créé dans une application personnalisée de la boutique (droits contenus en lecture et écriture).' },
+    secret: {
+      label: 'Jeton d’accès API Admin (shpat_…) ou secret client',
+      help: 'Selon le mode choisi : le jeton d’une application personnalisée existante, ou le « secret client » d’une application du Dev Dashboard.'
+    },
     outputs: ['html'],
-    fields: [{ key: 'blogHandle', label: 'Blog des actualités', kind: 'text', default: 'news' }]
+    defaults: { authMode: 'clientCredentials' },
+    fields: [
+      {
+        key: 'authMode', label: 'Type d’accès', kind: 'select', default: 'clientCredentials', required: true,
+        options: [
+          { value: 'clientCredentials', label: 'Application du Dev Dashboard (ID client + secret client)' },
+          { value: 'token', label: 'Application personnalisée existante (jeton d’accès shpat_…)' }
+        ],
+        help: 'Shopify ne permet plus de créer d’application personnalisée dans l’admin de la boutique : les nouvelles se créent dans le Dev Dashboard.'
+      },
+      { key: 'clientId', label: 'ID client de l’application', kind: 'text', required: true, showIf: { key: 'authMode', values: ['clientCredentials'] } },
+      { key: 'blogId', label: 'Blog des actualités (identifiant gid://shopify/Blog/…)', kind: 'text', placeholder: 'Vide = premier blog de la boutique' },
+      { key: 'authorName', label: 'Auteur affiché sur les articles', kind: 'text', placeholder: 'Rédaction' },
+      { key: 'publicUrl', label: 'Domaine public de la boutique (pour les liens)', kind: 'text', placeholder: 'https://www.boutique.fr' }
+    ],
+    howTo:
+      'Dev Dashboard (dev.shopify.com) › Créer une application › version avec les droits read_content, write_content, read_files, write_files › installer sur la boutique › Paramètres : ID client et secret client. La boutique doit appartenir à la même organisation que l’application. Les événements ne sont pas publiables sur Shopify.'
   },
   {
     kind: 'wix',
     label: 'Wix',
     family: 'constructeur',
-    availability: 'lot3',
-    description: 'Blog d’un site Wix. API à vérifier avant le lot 3.',
+    availability: 'disponible',
+    description: 'Articles du blog d’un site Wix (Wix Blog). Wix n’ouvre pas ses pages statiques à l’écriture par API : pages et événements ne sont pas publiables.',
     urlLabel: 'Adresse du site',
     urlPlaceholder: 'https://www.exemple.fr',
-    secret: { label: 'Clé d’API Wix' },
+    secret: { label: 'Clé d’API Wix', help: 'Gestionnaire de clés API du compte Wix, avec les autorisations « Wix Blog » et « Wix Media ».' },
     outputs: ['html'],
     fields: [
-      { key: 'siteId', label: 'Identifiant du site Wix', kind: 'text' },
-      { key: 'accountId', label: 'Identifiant du compte Wix', kind: 'text' }
-    ]
+      { key: 'siteId', label: 'Identifiant du site Wix', kind: 'text', required: true, help: 'Dans l’URL du tableau de bord : manage.wix.com/dashboard/<identifiant>/…' },
+      { key: 'memberId', label: 'Identifiant du membre auteur', kind: 'text', required: true, help: 'Membre du site qui signe les articles : l’API Blog l’exige. Visible dans Contacts › fiche du membre, ou fourni par votre prestataire Wix.' }
+    ],
+    howTo: 'Créez la clé dans « Clés API » du compte Wix (account settings › API keys). Le texte est converti au format Ricos de Wix : mise en forme simple (titres, listes, liens, images) conservée.'
   },
   {
     kind: 'webflow',
     label: 'Webflow',
     family: 'constructeur',
-    availability: 'lot3',
-    description: 'Collections CMS d’un site Webflow (API v2).',
-    urlLabel: 'Adresse du site',
+    availability: 'disponible',
+    description: 'Éléments des collections CMS d’un site Webflow (Data API v2) : une collection par type de contenu.',
+    urlLabel: 'Adresse publique du site',
     urlPlaceholder: 'https://www.exemple.fr',
-    secret: { label: 'Jeton d’API du site Webflow' },
+    secret: { label: 'Jeton d’API du site Webflow', help: 'Réglages du site › Apps & integrations › API access, droits CMS, Assets et Sites en lecture et écriture.' },
     outputs: ['html'],
+    defaults: { collections: { article: { urlPrefix: 'blog', fields: { body: 'post-body', excerpt: 'post-summary', cover: 'main-image' } } } },
     fields: [
-      { key: 'siteId', label: 'Identifiant du site Webflow', kind: 'text' },
-      { key: 'articleCollectionId', label: 'Collection des actualités', kind: 'text' }
-    ]
+      { key: 'siteId', label: 'Identifiant du site Webflow', kind: 'text', required: true },
+      { key: 'collections.article.id', label: 'Collection des actualités (identifiant)', kind: 'text' },
+      { key: 'collections.article.urlPrefix', label: 'Chemin des actualités sur le site', kind: 'text', placeholder: 'blog' },
+      { key: 'collections.article.fields.body', label: 'Actualités : champ du texte (texte enrichi)', kind: 'text', default: 'post-body' },
+      { key: 'collections.article.fields.excerpt', label: 'Actualités : champ du chapô', kind: 'text', default: 'post-summary' },
+      { key: 'collections.article.fields.cover', label: 'Actualités : champ de l’image de une', kind: 'text', default: 'main-image' },
+      { key: 'collections.article.fields.categories', label: 'Actualités : champ des catégories', kind: 'text' },
+      { key: 'collections.article.fields.tags', label: 'Actualités : champ des tags', kind: 'text' },
+      { key: 'collections.article.fields.publishedOn', label: 'Actualités : champ de la date de publication', kind: 'text' },
+      { key: 'collections.article.fields.seoTitle', label: 'Actualités : champ du titre SEO', kind: 'text' },
+      { key: 'collections.article.fields.seoDescription', label: 'Actualités : champ de la description SEO', kind: 'text' },
+      { key: 'categoriesCollectionId', label: 'Collection des catégories (champ « référence multiple »)', kind: 'text', help: 'Vide : les catégories sont envoyées en texte, séparées par des virgules.' },
+      { key: 'tagsCollectionId', label: 'Collection des tags (champ « référence multiple »)', kind: 'text' },
+      { key: 'collections.page.id', label: 'Collection des pages (identifiant, facultatif)', kind: 'text' },
+      { key: 'collections.page.urlPrefix', label: 'Chemin des pages sur le site', kind: 'text' },
+      { key: 'collections.page.fields.body', label: 'Pages : champ du texte', kind: 'text' },
+      { key: 'collections.event.id', label: 'Collection des événements (identifiant, facultatif)', kind: 'text' },
+      { key: 'collections.event.urlPrefix', label: 'Chemin des événements sur le site', kind: 'text' },
+      { key: 'collections.event.fields.body', label: 'Événements : champ du texte', kind: 'text' },
+      { key: 'collections.event.fields.startAt', label: 'Événements : champ du début (date)', kind: 'text' },
+      { key: 'collections.event.fields.endAt', label: 'Événements : champ de la fin (date)', kind: 'text' },
+      { key: 'collections.event.fields.location', label: 'Événements : champ du lieu', kind: 'text' },
+      { key: 'collections.event.fields.registrationUrl', label: 'Événements : champ du lien d’inscription', kind: 'text' }
+    ],
+    howTo:
+      'Les identifiants des collections figurent dans le Designer (CMS › réglages de la collection) ; les noms de champs sont leurs « slugs » (ex. post-body). Webflow ne programme pas les publications par API : l’éditeur publie lui-même à l’heure prévue.'
   },
   {
     kind: 'squarespace',
     label: 'Squarespace',
     family: 'constructeur',
-    availability: 'lot3',
-    description: 'API à vérifier avant le lot 3 : Squarespace ne permet peut-être pas de publier des articles par API.',
+    availability: 'indisponible',
+    description:
+      'Squarespace ne propose pas d’API pour créer ou modifier des pages ou des articles de blog (vérifié en décembre 2026 : ses API publiques couvrent le commerce et la revente). Aucun connecteur n’est donc possible : les contenus se saisissent dans Squarespace.',
     urlLabel: 'Adresse du site',
     urlPlaceholder: 'https://www.exemple.fr',
-    secret: { label: 'Clé d’API Squarespace' },
     outputs: ['html'],
     fields: []
   }

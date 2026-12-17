@@ -41,6 +41,18 @@ Les 9 besoins de priorité forte (B01, B02, B03, B04, B06, B08, B09, B11, B15) :
 
 **À vérifier sur de vrais sites** : point d'accès médias de Joomla, paramètre `status` de l'API REST de Strapi 5 ; Strapi ne permet pas de dépublier par l'API REST (message explicite).
 
+## En cours : lot 3, connecteurs Shopify, Wix et Webflow (branche `feat/lot3-connecteurs`, sur `feat/lot2-connecteurs`)
+
+API vérifiées dans la documentation des éditeurs le 17/12/2026. Répond à la question ouverte « API Wix et Squarespace ».
+
+- **Shopify** (`src/main/connectors/shopify.ts`) : articles de blog et pages par l'Admin API **GraphQL** (version 2026-10 ; l'API REST est « héritée »). Deux accès : application du Dev Dashboard (ID client en réglage, secret client au coffre, jeton de 24 h obtenu automatiquement) ou jeton `shpat_…` d'une application personnalisée existante (Shopify n'en laisse plus créer dans l'admin). Brouillon, publication et programmation (`publishDate`) gérés par la boutique ; médias par envoi temporaire + `fileCreate` ; titre et description SEO par les métachamps `global`. Catégories et tags deviennent des tags Shopify. Pas d'événements.
+- **Wix** (`src/main/connectors/wix.ts`) : articles du blog seulement (API Draft Posts v3). Wix n'ouvre pas ses pages statiques à l'écriture par API. Clé d'API + identifiant du site + identifiant du membre auteur (exigé par l'API). Le HTML est converti au format Ricos par l'API de Wix (10 000 caractères par appel : découpage entre blocs). Brouillon, publication, programmation, catégories, tags, image de une, SEO.
+- **Webflow** (`src/main/connectors/webflow.ts`) : éléments des collections CMS (Data API v2), une collection par type (actualités, pages, événements) avec correspondance des champs ; image de une, catégories et tags en champs « référence multiple » ou en texte. Pas de programmation par l'API : l'éditeur publie lui-même à l'heure prévue.
+- **Squarespace** : **pas de connecteur possible**. Ses API publiques couvrent le commerce (produits, commandes, stocks) et la revente de sites, rien pour les pages ou le blog. Marqué « Pas d'API de publication » dans le panneau.
+- Formulaires du panneau « Outils connectés » complétés dans `src/shared/catalog.ts` ; 17 tests dans `tests/connectors-lot3.test.ts`.
+
+**Pas encore vérifié** : publication réelle sur une boutique Shopify, un site Wix et un site Webflow de test (besoin d'accès). Le format exact des balises SEO envoyées à Wix (`seoData`) est à confirmer à ce moment-là.
+
 ## Questions ouvertes
 
 1. **API Wix et Squarespace** : à vérifier avant de figer le lot 3.
