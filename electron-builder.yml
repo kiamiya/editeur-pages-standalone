@@ -20,6 +20,9 @@ nsis:
   allowToChangeInstallationDirectory: true
   language: '1036'
 publish:
-  # Hypothèse : mises à jour automatiques via les releases GitHub du dépôt (à confirmer).
+  # Mises à jour automatiques via les releases GitHub du dépôt (dépôt public depuis le 17/12/2026).
+  # Seules les releases publiées sont proposées aux postes ; la CI crée des brouillons.
   provider: github
-  private: true
+  owner: kiamiya
+  repo: editeur-pages-standalone
+  releaseType: draft

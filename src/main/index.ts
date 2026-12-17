@@ -22,6 +22,7 @@ import { buildTemplate, fillTemplate, genericTemplate, loadTemplate, saveTemplat
 import { htmlToBlocks } from './importer/htmlToBlocks'
 import { SiteImporter, USER_AGENT } from './importer/siteImport'
 import { LocalScheduler } from './scheduler'
+import { startAutoUpdate } from './updater'
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'edmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
@@ -513,6 +514,7 @@ app.whenReady().then(async () => {
     /* premier lancement */
   }
   await createWindow()
+  startAutoUpdate(() => win)
 })
 
 app.on('window-all-closed', () => {

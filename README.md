@@ -46,6 +46,7 @@ src/main/        processus principal Electron
   consent.ts     autorisation avant toute analyse de site
   secrets.ts     coffre chiffré (safeStorage, DPAPI sous Windows)
   scheduler.ts   publication programmée locale
+  updater.ts     mises à jour automatiques (releases GitHub)
 src/preload/     pont sécurisé vers l’interface
 src/renderer/    interface React
 tests/           tests Vitest (43)
@@ -60,7 +61,7 @@ Le HTML produit par `src/shared/blocks.ts` est la spécification HTML de chaque 
 3. **Champs SEO sur WordPress** : titre et méta-description SEO ne sont pas envoyés à WordPress (Yoast ou Rank Math ne les exposent pas en écriture par défaut). Ils servent à l’export statique et au connecteur REST.
 4. **Script des blocs sur WordPress** : les vidéos au clic et le carrousel ont besoin de `RUNTIME_JS` sur le site. Sans lui, la vidéo s’ouvre sur YouTube ou Vimeo et le carrousel s’affiche en liste.
 5. **Export statique** : dépôt par dossier local et SFTP. Le dépôt par Git est prévu mais pas encore développé.
-6. **Mises à jour automatiques** : prévues via les releases GitHub du dépôt (`electron-builder.yml`), non branchées dans l’application à ce stade.
+6. **Mises à jour automatiques** : via les releases GitHub du dépôt (`src/main/updater.ts`). La CI construit l’installeur à chaque push ; un tag `v*` crée une release brouillon, que Kia publie pour la diffuser.
 7. **Signature de l’installeur** : un certificat de signature de code est nécessaire, à fournir par le client.
 
 ## Hors de cette version
