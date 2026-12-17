@@ -37,5 +37,6 @@ Décisions prises par Kia pendant le cadrage et le lancement, le 17 décembre 20
 
 ## Organisation
 
-- Dépôt privé `kiamiya/editeur-pages-standalone`, livraison par pull request.
+- Dépôt `kiamiya/editeur-pages-standalone`, livraison par pull request. Rendu **public** par Kia le 17/12 ; les mises à jour automatiques lisent donc les releases sans jeton.
+- Mises à jour : la CI publie les installeurs en release **brouillon** ; Kia publie la release pour la diffuser aux postes.
 - L'accès GitHub de Claude dans le cloud ne voit pas le compte `kiamiya`, et l'exécution à distance sur le PC de Kia est désactivée pour l'organisation : le code est livré en bundle Git avec un script PowerShell que Kia lance sur son poste (`gh` déjà connecté).

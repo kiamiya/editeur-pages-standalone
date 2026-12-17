@@ -14,7 +14,14 @@ Les 9 besoins de priorité forte (B01, B02, B03, B04, B06, B08, B09, B11, B15) :
 - Reprise du site existant avec autorisation, robots.txt, une page par seconde.
 - 43 tests Vitest ; `npm run typecheck` et `npm run build` passent.
 
-**Pas encore vérifié** : lancement réel de l'application sous Windows (`npm run dev`) et construction de l'installeur (`npm run dist:win`).
+**Pas encore vérifié** : lancement réel de l'application sous Windows (`npm run dev`).
+
+## En cours : CI Windows et mises à jour automatiques (branche `feat/ci-mises-a-jour`)
+
+- GitHub Actions (`.github/workflows/build-windows.yml`) : sur Windows, tests, typage et construction de l'installeur à chaque push sur `main` et chaque PR ; l'installeur se télécharge dans les artefacts du run.
+- Tag `v*` : l'installeur part dans une release GitHub en brouillon ; une fois la release publiée par Kia, les postes installés la récupèrent.
+- `src/main/updater.ts` (electron-updater) : vérification au démarrage puis toutes les 6 heures, téléchargement en arrière-plan, proposition de redémarrer ; inactif en développement.
+- Vérifié dans le cloud (Linux) : 43 tests, typage et build passent. La construction Windows sera vérifiée par le premier run de la CI.
 
 ## Questions ouvertes à poser au client
 
@@ -30,6 +37,6 @@ Coffre des identifiants par DPAPI (`safeStorage`) ; champs SEO non envoyés à W
 ## Prochaines étapes
 
 1. Kia teste la V1 sous Windows et remonte les corrections ; fusion de la PR #1.
-2. Mise à jour automatique (electron-updater) et CI de build Windows.
+2. Fusion de la CI Windows et des mises à jour automatiques ; premier tag `v0.1.0` pour une release.
 3. Lot 2 : formulaires (B07), nouvelle section avec menu (B05), page d'accueil (B10), partage social (B12), filtres (B13) ; connecteurs Joomla, Drupal, headless ; dépôt Git pour l'export statique.
 4. Lot 3 : connecteurs Shopify, Wix, Webflow.

@@ -1,0 +1,46 @@
+name: Build Windows
+
+# Vérifie chaque modification (tests, typage) et construit l'installeur Windows.
+# - Push sur main et pull requests : installeur disponible en artefact du run (7 jours).
+# - Tag v* (ex. v0.2.0) : installeur publié dans une release GitHub en brouillon,
+#   source des mises à jour automatiques une fois la release publiée.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npx electron-vite build
+      - name: Installeur (sans publication)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: npx electron-builder --win --publish never
+        # Signature : ajouter CSC_LINK et CSC_KEY_PASSWORD en secrets du dépôt quand le certificat sera fourni.
+      - name: Installeur publié dans la release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installeur-windows
+          path: |
+            dist/*.exe
+            dist/latest.yml
+          retention-days: 7
