@@ -1,0 +1,522 @@
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, shell } from 'electron'
+import { promises as fs } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import SftpClient from 'ssh2-sftp-client'
+import type { Article, Content, ContentType, EventContent, Page, ProjectConfig, SiteConfig, Taxonomy } from '@shared/model'
+import { BLOCKS_CSS, RUNTIME_JS, renderBlocks } from '@shared/blocks'
+import { eventsToIcs } from '@shared/ics'
+import { escapeHtml, newId } from '@shared/util'
+import type { PublishResultDto } from '@shared/api'
+import { ProjectStore } from './project/store'
+import { MediaLibrary } from './media/library'
+import { SecretVault } from './secrets'
+import { ConsentManager } from './consent'
+import { createConnector } from './connectors'
+import type { Connector, OutgoingContent } from './connectors/types'
+import { ConnectorError } from './connectors/types'
+import { StaticConnector } from './connectors/static'
+import { Publisher, localRenderContext } from './publish'
+import { buildTemplate, fillTemplate, genericTemplate, loadTemplate, saveTemplate } from './preview/template'
+import { htmlToBlocks } from './importer/htmlToBlocks'
+import { SiteImporter, USER_AGENT } from './importer/siteImport'
+import { LocalScheduler } from './scheduler'
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'edmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
+
+let win: BrowserWindow | null = null
+let store: ProjectStore | null = null
+let library: MediaLibrary | null = null
+let scheduler: LocalScheduler | null = null
+
+const userFile = (name: string) => join(app.getPath('userData'), name)
+const vault = () => new SecretVault(userFile('secrets.json'), safeStorage)
+const consent = () =>
+  new ConsentManager(userFile('autorisations-analyse.json'), async ({ origin, purpose }) => {
+    const r = await dialog.showMessageBox(win!, {
+      type: 'question',
+      title: 'Autorisation d’analyse du site',
+      message: `Autoriser l’éditeur à analyser ${origin} ?`,
+      detail:
+        purpose === 'import'
+          ? 'L’éditeur va télécharger des pages et des images de ce site pour les convertir en contenus modifiables. Il respecte robots.txt et limite le rythme à une page par seconde.'
+          : 'L’éditeur va télécharger une page de ce site et ses feuilles de style pour construire l’aperçu fidèle.',
+      buttons: ['Autoriser', 'Refuser'],
+      defaultId: 0,
+      cancelId: 1,
+      checkboxLabel: 'Se souvenir de ma réponse pour ce site'
+    })
+    return { allow: r.response === 0, remember: r.checkboxChecked }
+  })
+
+function need(): { store: ProjectStore; library: MediaLibrary } {
+  if (!store || !library) throw new Error('Aucun projet ouvert.')
+  return { store, library }
+}
+
+function send(channel: 'progress' | 'scheduler', msg: string) {
+  win?.webContents.send(channel, msg)
+}
+
+async function activeSite(): Promise<{ cfg: ProjectConfig; site: SiteConfig }> {
+  const cfg = await need().store.getConfig()
+  const site = cfg.sites.find((s) => s.id === cfg.activeSiteId) ?? cfg.sites[0]
+  if (!site) throw new ConnectorError('Aucun site cible configuré : ajoutez-en un dans Réglages.')
+  return { cfg, site }
+}
+
+async function connectorFor(site: SiteConfig): Promise<Connector> {
+  const secret = await vault().get(site.secretKey)
+  return createConnector(site, {
+    ctx: { fetch: (input, init) => net.fetch(input as string, init) },
+    secret,
+    wrap: (out) => wrapForStatic(out),
+    sftpFactory: async () => new SftpClient() as never
+  })
+}
+
+/** Page complète pour l'export statique : gabarit capturé si présent, sinon thème générique. */
+async function wrapForStatic(out: OutgoingContent): Promise<string> {
+  const { store } = need()
+  const cfg = await store.getConfig()
+  const tpl = (await loadTemplate(store, out.content.type)) ?? genericTemplate({ primary: cfg.theme.colors[0]?.value, fontFamily: cfg.theme.fontFamily })
+  const og =
+    `<meta name="description" content="${escapeHtml(out.seo.description)}">` +
+    `<meta property="og:title" content="${escapeHtml(out.seo.title)}">` +
+    `<meta property="og:description" content="${escapeHtml(out.seo.description)}">` +
+    (out.seo.imageUrl ? `<meta property="og:image" content="${escapeHtml(out.seo.imageUrl)}">` : '')
+  let body = out.html
+  if (out.content.type === 'event') body = eventHeader(out.content) + body
+  const page = fillTemplate(tpl, out.content.title, body, { extraHead: og })
+  return page.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(out.seo.title)}</title>`).replace(/<html[^>]*>/, `<html lang="${out.content.locale}">`)
+}
+
+function eventHeader(e: EventContent): string {
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleString('fr-FR', e.allDay ? { dateStyle: 'full' } : { dateStyle: 'full', timeStyle: 'short' })
+  return (
+    `<p class="ed-event"><time datetime="${e.startAt}">${fmt(e.startAt)}</time> – <time datetime="${e.endAt}">${fmt(e.endAt)}</time>` +
+    (e.location ? `<br>${escapeHtml(e.location)}` : '') +
+    (e.registrationUrl ? `<br><a class="ed-btn ed-btn--primary" href="${escapeHtml(e.registrationUrl)}">S’inscrire</a>` : '') +
+    `</p>`
+  )
+}
+
+function mediaUrl(id: string, format?: string, v?: string) {
+  return `edmedia://media/${id}?${format ? `f=${encodeURIComponent(format)}&` : ''}v=${v ?? ''}`
+}
+
+async function renderPreview(c: Content, mode: 'template' | 'generic') {
+  const { store, library } = need()
+  const cfg = await store.getConfig()
+  const media = await library.list()
+  const ctx = localRenderContext(media, (m, f) => mediaUrl(m.id, f, m.sha256.slice(0, 8)))
+  let body = renderBlocks(c.blocks, ctx)
+  if (c.type === 'article' && c.coverMediaId) {
+    const cover = ctx.resolveMedia(c.coverMediaId, 'une')
+    if (cover) body = `<figure class="ed-image ed-align-full"><img src="${cover.src}" alt="${escapeHtml(cover.alt)}"></figure>` + body
+  }
+  if (c.type === 'event') body = eventHeader(c) + body
+  const tpl = mode === 'template' ? await loadTemplate(store, c.type) : undefined
+  const base = tpl ?? genericTemplate({ primary: cfg.theme.colors[0]?.value, fontFamily: cfg.theme.fontFamily })
+  const html = fillTemplate(base, c.title, body)
+  // Servi par edmedia://preview/<jeton> : document distinct, avec son propre contexte, pour que le script des blocs s'exécute.
+  const token = newId()
+  previewCache.set(token, html)
+  if (previewCache.size > 20) previewCache.delete(previewCache.keys().next().value!)
+  return { html, hasTemplate: !!tpl, url: `edmedia://preview/${token}` }
+}
+
+const previewCache = new Map<string, string>()
+
+async function setProject(s: ProjectStore) {
+  store = s
+  library = new MediaLibrary(s)
+  await fs.writeFile(userFile('dernier-projet.txt'), s.root, 'utf8')
+  scheduler?.stop()
+  let schedules = false
+  try {
+    const { site } = await activeSite()
+    schedules = (await connectorFor(site)).describe().scheduling
+  } catch {
+    /* pas de site */
+  }
+  scheduler = new LocalScheduler({
+    listContents: () => s.listContents(),
+    siteSchedules: () => schedules,
+    publish: async (id) => {
+      const r = await doPublish({ contentId: id, status: 'published', fromScheduler: true } as never)
+      if (r.kind === 'error') throw new Error(r.message)
+      send('scheduler', `Publication programmée effectuée : ${r.kind === 'published' ? r.content.title : id}`)
+    },
+    unpublish: async (id) => {
+      const { site } = await activeSite()
+      const c = await new Publisher(s, library!, site, await connectorFor(site)).unpublish(id)
+      send('scheduler', `Dépublication programmée effectuée : ${c.title}`)
+    },
+    onError: (id, e) => send('scheduler', `Échec de la publication programmée (${id}) : ${e.message}`)
+  })
+  scheduler.start()
+  return { root: s.root, config: await s.getConfig() }
+}
+
+async function doPublish(req: { contentId: string; status: 'draft' | 'scheduled' | 'published'; publishAt?: string; force?: boolean; fromScheduler?: boolean }): Promise<PublishResultDto> {
+  try {
+    const { store, library } = need()
+    const { site } = await activeSite()
+    const connector = await connectorFor(site)
+    if (connector instanceof StaticConnector) await connector.writeAssets(BLOCKS_CSS, RUNTIME_JS)
+    const pub = new Publisher(store, library, site, connector, (step) => send('progress', step))
+    const r = await pub.publish(req)
+    if (connector instanceof StaticConnector && r.kind === 'published' && r.content.type === 'event') {
+      const events = (await store.listContents()).filter((c): c is EventContent => c.type === 'event' && c.status === 'published')
+      await connector.writeFile('agenda/agenda.ics', eventsToIcs(events))
+    }
+    return r
+  } catch (e) {
+    const err = e as ConnectorError
+    return { kind: 'error', message: err.message, step: err.step }
+  }
+}
+
+function newContentFromRemote(type: ContentType, base: Partial<Content>): Content {
+  const now = new Date().toISOString()
+  const common = { id: newId('c'), title: '', slug: '', locale: 'fr', translations: {}, status: 'draft' as const, seo: {}, createdAt: now, updatedAt: now, blocks: [], ...base }
+  if (type === 'article') return { excerpt: '', categoryIds: [], tagIds: [], keywords: [], ...common, type } as Article
+  if (type === 'event') return { startAt: now, endAt: now, allDay: false, categoryIds: [], ...common, type } as EventContent
+  return { ...common, type } as Page
+}
+
+function registerIpc() {
+  const h = <A extends unknown[], R>(ch: string, fn: (...a: A) => Promise<R> | R) => ipcMain.handle(ch, (_e, ...a) => fn(...(a as A)))
+
+  // ---------- Projet ----------
+  h('project:current', async () => (store ? { root: store.root, config: await store.getConfig() } : null))
+  h('project:create', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Choisir un dossier vide pour le projet', properties: ['openDirectory', 'createDirectory'] })
+    if (r.canceled || !r.filePaths[0]) return null
+    const name = r.filePaths[0].split(/[\\/]/).pop() ?? 'Mon site'
+    return setProject(await ProjectStore.create(r.filePaths[0], name))
+  })
+  h('project:open', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Ouvrir un dossier de projet', properties: ['openDirectory'] })
+    if (r.canceled || !r.filePaths[0]) return null
+    return setProject(await ProjectStore.open(r.filePaths[0]))
+  })
+  h('project:saveConfig', async (cfg: ProjectConfig) => {
+    await need().store.saveConfig(cfg)
+    if (store) await setProject(store)
+  })
+
+  // ---------- Contenus ----------
+  h('contents:list', () => need().store.listContents())
+  h('contents:get', (id: string) => need().store.getContent(id))
+  h('contents:save', (c: Content, label?: string) => need().store.saveContent(c, { label }))
+  // Enregistrement automatique : pas de nouvelle version (les 10 versions sont réservées aux enregistrements volontaires et publications).
+  h('contents:autosave', (c: Content) => need().store.saveContent(c, { skipVersion: true }))
+  h('contents:remove', (id: string) => need().store.deleteContent(id))
+  h('contents:duplicate', (id: string) => need().store.duplicateContent(id))
+  h('contents:versions', (id: string) => need().store.listVersions(id))
+  h('contents:version', (id: string, f: string) => need().store.getVersion(id, f))
+  h('contents:restore', (id: string, f: string) => need().store.restoreVersion(id, f))
+  h('contents:exportJson', async (id: string) => {
+    const c = await need().store.getContent(id)
+    const r = await dialog.showSaveDialog(win!, { defaultPath: `${c.slug || c.id}.json`, filters: [{ name: 'Contenu', extensions: ['json'] }] })
+    if (r.canceled || !r.filePath) return false
+    await fs.writeFile(r.filePath, await need().store.exportContent(id), 'utf8')
+    return true
+  })
+  h('contents:importJson', async () => {
+    const r = await dialog.showOpenDialog(win!, { filters: [{ name: 'Contenu', extensions: ['json'] }], properties: ['openFile'] })
+    if (r.canceled || !r.filePaths[0]) return null
+    return need().store.importContent(await fs.readFile(r.filePaths[0], 'utf8'))
+  })
+  h('contents:exportHtml', async (c: Content) => {
+    const r = await dialog.showSaveDialog(win!, { defaultPath: `${c.slug || 'apercu'}.html`, filters: [{ name: 'Page HTML', extensions: ['html'] }] })
+    if (r.canceled || !r.filePath) return false
+    // Page autonome pour relecture : images intégrées en data: pour l'envoyer par e-mail.
+    let { html } = await renderPreview(c, 'template')
+    const { library } = need()
+    for (const m of await library.list()) {
+      const re = new RegExp(`edmedia://media/${m.id}\\?(?:f=([\\w-]+)&)?v=[\\w]*`, 'g')
+      const matches = [...html.matchAll(re)]
+      for (const match of matches) {
+        const fmt = match[1] ? (await need().store.getConfig()).mediaFormats.find((f) => f.name === match[1]) : undefined
+        const v = await library.variant(m.id, fmt)
+        const data = `data:${v.mime};base64,${(await fs.readFile(v.path)).toString('base64')}`
+        html = html.split(match[0]).join(data)
+      }
+    }
+    await fs.writeFile(r.filePath, html, 'utf8')
+    return true
+  })
+  h('contents:exportPdf', async (c: Content) => {
+    const r = await dialog.showSaveDialog(win!, { defaultPath: `${c.slug || 'contenu'}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+    if (r.canceled || !r.filePath) return false
+    const { html } = await renderPreview(c, 'template')
+    const tmp = join(tmpdir(), `apercu-${newId()}.html`)
+    await fs.writeFile(tmp, html, 'utf8')
+    const pdfWin = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } })
+    try {
+      await pdfWin.loadURL(pathToFileURL(tmp).href)
+      await fs.writeFile(r.filePath, await pdfWin.webContents.printToPDF({ printBackground: true, pageSize: 'A4' }))
+    } finally {
+      pdfWin.destroy()
+      await fs.rm(tmp, { force: true })
+    }
+    return true
+  })
+  h('contents:exportIcs', async () => {
+    const events = (await need().store.listContents()).filter((c): c is EventContent => c.type === 'event')
+    const r = await dialog.showSaveDialog(win!, { defaultPath: 'agenda.ics', filters: [{ name: 'Calendrier', extensions: ['ics'] }] })
+    if (r.canceled || !r.filePath) return false
+    await fs.writeFile(r.filePath, eventsToIcs(events), 'utf8')
+    return true
+  })
+  h('contents:backup', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Dossier de sauvegarde', properties: ['openDirectory', 'createDirectory'] })
+    if (r.canceled || !r.filePaths[0]) return false
+    const dest = join(r.filePaths[0], `sauvegarde-${new Date().toISOString().slice(0, 10)}`)
+    await fs.cp(need().store.root, dest, { recursive: true })
+    return true
+  })
+
+  // ---------- Catégories et tags ----------
+  h('tax:list', () => need().store.listTaxonomies())
+  h('tax:save', (t: Taxonomy) => need().store.saveTaxonomy(t))
+  h('tax:remove', (id: string) => need().store.deleteTaxonomy(id))
+  h('tax:merge', (a: string, b: string) => need().store.mergeTaxonomy(a, b))
+
+  // ---------- Médiathèque ----------
+  const importMany = async (paths: string[], folder?: string) => {
+    const imported = []
+    const errors: string[] = []
+    for (const p of paths) {
+      try {
+        imported.push(await need().library.import(p, { folder }))
+      } catch (e) {
+        errors.push((e as Error).message)
+      }
+    }
+    return { imported, errors }
+  }
+  h('media:list', () => need().library.list())
+  h('media:importDialog', async (folder?: string) => {
+    const r = await dialog.showOpenDialog(win!, {
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Images et documents', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'txt', 'csv'] }]
+    })
+    if (r.canceled) return { imported: [], errors: [] }
+    return importMany(r.filePaths, folder)
+  })
+  h('media:importPaths', (paths: string[], folder?: string) => importMany(paths, folder))
+  h('media:update', (id: string, patch: never) => need().library.update(id, patch))
+  h('media:replace', async (id: string) => {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'] })
+    if (r.canceled || !r.filePaths[0]) return null
+    return need().library.replace(id, r.filePaths[0])
+  })
+  h('media:remove', (id: string) => need().library.remove(id))
+
+  // ---------- Aperçu ----------
+  h('preview:render', (c: Content, mode: 'template' | 'generic') => renderPreview(c, mode))
+  h('preview:capture', async (type: ContentType, url: string, selector?: string) => {
+    if (!(await consent().check(url, 'template'))) return { ok: false, message: 'Analyse refusée : aucun accès au site.' }
+    try {
+      const get = async (u: string) => {
+        const r = await net.fetch(u, { headers: { 'User-Agent': USER_AGENT } })
+        if (!r.ok) throw new Error(`Erreur ${r.status} sur ${u}`)
+        return r.text()
+      }
+      const res = await buildTemplate(url, await get(url), get, selector)
+      await saveTemplate(need().store, type, res.html)
+      const cfg = await need().store.getConfig()
+      const { site } = await activeSite().catch(() => ({ site: undefined }))
+      if (site) {
+        site.template = {
+          sourceUrl: { ...(site.template?.sourceUrl ?? {}), [type]: url },
+          contentSelector: { ...(site.template?.contentSelector ?? {}), [type]: res.selector },
+          capturedAt: new Date().toISOString()
+        }
+        cfg.sites = cfg.sites.map((s) => (s.id === site.id ? site : s))
+        await need().store.saveConfig(cfg)
+      }
+      return { ok: true, message: `Gabarit capturé (zone de contenu : ${res.selector}, ${res.stylesheets} feuille(s) de style).` }
+    } catch (e) {
+      return { ok: false, message: (e as Error).message }
+    }
+  })
+  h('preview:native', async (c: Content) => {
+    const { site } = await activeSite()
+    const connector = await connectorFor(site)
+    if (!connector.describe().preview) return { ok: false, message: 'Ce site ne propose pas d’aperçu natif : utilisez l’aperçu dans le gabarit.' }
+    await need().store.saveContent(c, { label: 'Avant aperçu sur le site' })
+    const status = c.status === 'published' || c.status === 'scheduled' ? c.status : 'draft'
+    const r = await doPublish({ contentId: c.id, status: status === 'scheduled' ? 'scheduled' : status, publishAt: c.publishAt })
+    if (r.kind === 'error') return { ok: false, message: `${r.step ? r.step + ' : ' : ''}${r.message}` }
+    if (r.kind === 'invalid') return { ok: false, message: r.issues.map((i) => i.message).join(' ') }
+    if (r.kind === 'conflict') return { ok: false, message: 'Le contenu a été modifié sur le site depuis votre dernière récupération : récupérez-le ou publiez en choisissant la version à garder.' }
+    const url = await connector.previewUrl(r.content)
+    if (!url) return { ok: false, message: 'Aucune adresse d’aperçu fournie par le site.' }
+    const pw = new BrowserWindow({ width: 1280, height: 900, title: `Aperçu sur le site – ${c.title}`, webPreferences: { partition: 'persist:apercu-site', sandbox: true } })
+    pw.setMenuBarVisibility(false)
+    await pw.loadURL(url)
+    return { ok: true, message: `Brouillon envoyé au site. Lien d’aperçu à partager : ${url}`, content: r.content }
+  })
+
+  // ---------- Sites ----------
+  h('sites:setSecret', async (siteId: string, secret: string) => {
+    const cfg = await need().store.getConfig()
+    const site = cfg.sites.find((s) => s.id === siteId)
+    if (!site) throw new Error('Site introuvable')
+    site.secretKey ??= `site:${site.id}`
+    await vault().set(site.secretKey, secret)
+    await need().store.saveConfig(cfg)
+  })
+  h('sites:hasSecret', async (siteId: string) => {
+    const site = (await need().store.getConfig()).sites.find((s) => s.id === siteId)
+    return !!site?.secretKey && (await vault().has(site.secretKey))
+  })
+  h('sites:test', async (siteId: string) => {
+    try {
+      const site = (await need().store.getConfig()).sites.find((s) => s.id === siteId)
+      if (!site) throw new Error('Site introuvable')
+      const c = await connectorFor(site)
+      const { account } = await c.connect()
+      return { ok: true, message: `Connexion réussie (compte : ${account}).`, capabilities: c.describe() }
+    } catch (e) {
+      return { ok: false, message: (e as Error).message }
+    }
+  })
+  h('sites:capabilities', async () => {
+    try {
+      const { site } = await activeSite()
+      return (await connectorFor(site)).describe()
+    } catch {
+      return null
+    }
+  })
+  h('sites:listRemote', async (type: ContentType) => {
+    const { site } = await activeSite()
+    const items = await (await connectorFor(site)).listRemote(type, { status: 'any' })
+    const local = await need().store.listContents()
+    return items.map((it) => ({ ...it, localId: local.find((c) => c.remote?.id === it.id && c.type === type)?.id }))
+  })
+  h('sites:pull', async (type: ContentType, remoteId: string) => {
+    const { store, library } = need()
+    const { site, cfg } = await activeSite()
+    const conn = await connectorFor(site)
+    const p = await conn.pull(type, remoteId)
+    const conv = htmlToBlocks(p.html, p.url)
+    const importer = new SiteImporter(store, library, (i, init) => net.fetch(i as string, init))
+    const report = { imported: [], toCheck: [], missingImages: [], skipped: [] }
+    const blocks = await importer.resolveImages(conv.blocks, conv.images, p.url ?? '', report)
+    const tax = await store.listTaxonomies()
+    const local = (await store.listContents()).find((c) => c.remote?.id === remoteId && c.type === type)
+    const patch: Partial<Content> = {
+      title: p.title, slug: p.slug, blocks, status: p.status, publishAt: p.status === 'scheduled' ? p.date : undefined,
+      remote: { id: p.id, url: p.url, modifiedAt: p.modifiedAt }
+    }
+    const content = local ? ({ ...local, ...patch } as Content) : newContentFromRemote(type, { ...patch, locale: cfg.defaultLocale } as Partial<Content>)
+    if (content.type === 'article') {
+      if (p.excerpt !== undefined) content.excerpt = p.excerpt
+      const mapIds = (ids?: string[]) => (ids ?? []).map((rid) => tax.find((t) => t.remote?.id === rid)?.id).filter((x): x is string => !!x)
+      if (p.categoryRemoteIds) content.categoryIds = mapIds(p.categoryRemoteIds)
+      if (p.tagRemoteIds) content.tagIds = mapIds(p.tagRemoteIds)
+    }
+    return store.saveContent(content, { label: 'Récupéré depuis le site' })
+  })
+
+  // ---------- Publication ----------
+  h('publish:run', (req: { contentId: string; status: 'draft' | 'scheduled' | 'published'; publishAt?: string; force?: boolean }) => doPublish(req))
+  h('publish:unpublish', async (id: string) => {
+    try {
+      const { site } = await activeSite()
+      const c = await new Publisher(need().store, need().library, site, await connectorFor(site)).unpublish(id)
+      return { ok: true, message: 'Contenu retiré du site (repassé en brouillon).', content: c }
+    } catch (e) {
+      return { ok: false, message: (e as Error).message }
+    }
+  })
+
+  // ---------- Reprise de l'existant ----------
+  h('importer:discover', async (siteUrl: string) => {
+    if (!(await consent().check(siteUrl, 'import'))) return { ok: false, urls: [], message: 'Analyse refusée : aucun accès au site.' }
+    const imp = new SiteImporter(need().store, need().library, (i, init) => net.fetch(i as string, init))
+    const urls = await imp.discover(siteUrl)
+    return { ok: true, urls, message: urls.length ? undefined : 'Aucun plan du site (sitemap.xml) trouvé : collez la liste des adresses à importer.' }
+  })
+  h('importer:run', async (opts: { urls: string[]; type: 'article' | 'page'; selector?: string }) => {
+    const origins = [...new Set(opts.urls.map((u) => new URL(u).origin))]
+    for (const o of origins) if (!(await consent().check(o, 'import'))) return { ok: false, message: `Analyse de ${o} refusée.` }
+    const cfg = await need().store.getConfig()
+    const imp = new SiteImporter(need().store, need().library, (i, init) => net.fetch(i as string, init))
+    const report = await imp.run({ ...opts, locale: cfg.defaultLocale, onProgress: (d, t, u) => send('progress', `Import ${d + 1}/${t} : ${u}`) })
+    return { ok: true, report }
+  })
+
+  // ---------- Autorisations ----------
+  h('consent:list', () => consent().remembered())
+  h('consent:forget', (origin: string) => consent().forget(origin))
+
+  // ---------- Divers ----------
+  h('shell:open', (url: string) => (/^https?:\/\//.test(url) ? shell.openExternal(url) : undefined))
+}
+
+function registerMediaProtocol() {
+  protocol.handle('edmedia', async (req) => {
+    try {
+      const u = new URL(req.url)
+      if (u.host === 'preview') {
+        const html = previewCache.get(u.pathname.replace(/^\/+/, ''))
+        return new Response(html ?? 'Aperçu expiré', { status: html ? 200 : 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+      }
+      const id = u.pathname.replace(/^\/+/, '')
+      const fmtName = u.searchParams.get('f') ?? undefined
+      const { store, library } = need()
+      const fmt = fmtName ? (await store.getConfig()).mediaFormats.find((f) => f.name === fmtName) : undefined
+      const v = await library.variant(id, fmt)
+      return net.fetch(pathToFileURL(v.path).href)
+    } catch {
+      return new Response('Média introuvable', { status: 404 })
+    }
+  })
+}
+
+async function createWindow() {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1100,
+    minHeight: 700,
+    title: 'Éditeur de pages',
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true, nodeIntegration: false }
+  })
+  win.setMenuBarVisibility(false)
+  // Liens externes : navigateur du système, jamais dans l'éditeur.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  if (process.env.ELECTRON_RENDERER_URL) await win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  else await win.loadFile(join(__dirname, '../renderer/index.html'))
+}
+
+app.whenReady().then(async () => {
+  registerMediaProtocol()
+  registerIpc()
+  try {
+    const last = (await fs.readFile(userFile('dernier-projet.txt'), 'utf8')).trim()
+    if (last) await setProject(await ProjectStore.open(last))
+  } catch {
+    /* premier lancement */
+  }
+  await createWindow()
+})
+
+app.on('window-all-closed', () => {
+  scheduler?.stop()
+  app.quit()
+})
+

@@ -1,0 +1,68 @@
+# Éditeur de pages standalone
+
+Application de bureau Windows pour composer des actualités, pages et événements en blocs, les prévisualiser dans l’habillage réel du site, puis les publier sur le site via un connecteur (WordPress, API REST générique ou export statique).
+
+Pas de serveur central, pas de rôles : chaque poste a l’application, et le CMS du site sert de référence commune pour les brouillons partagés.
+
+Contexte complet du projet (spécifications, décisions, état d’avancement) : voir `CLAUDE.md` et le dossier `docs/`.
+
+## Démarrer
+
+```bash
+npm install
+npm run dev        # lance l’application en développement
+npm test           # tests (Vitest)
+npm run typecheck
+npm run dist:win   # installeur Windows (NSIS) dans dist/
+```
+
+Prérequis : Node.js 22 ou plus. L’installeur se construit sous Windows (ou en CI Windows).
+
+## Ce que couvre cette première version (lot 1, priorités fortes)
+
+| Besoin | Où |
+|---|---|
+| B06 Rédiger des articles | `views/Editor.tsx`, statuts brouillon / programmé / publié / archivé, duplication, suppression |
+| B01 Catégories d’actualités, B14 tags | `views/Taxonomies.tsx` : création, ordre, fusion des doublons ; catégorie principale = première choisie |
+| B09 Mise en forme flexible | Texte riche Tiptap (gras, italique, souligné, listes, liens, alignement ; tailles et couleurs limitées à la charte), placement des images (habillage gauche/droite, centré, pleine largeur), colonnes, annuler/rétablir, collage Word nettoyé |
+| B15 Widgets, B02 vidéos, B03 photos | Blocs texte, intertitre, image, galerie, carrousel photo/vidéo, vidéo YouTube/Vimeo, icône, citation, bouton, colonnes, document |
+| B11 Formats imposés | 5 formats paramétrables (logo, une, vignette, bandeau, galerie), recadrage au point focal et compression avant envoi |
+| B04 Documents | Import PDF et bureautique (20 Mo max), bloc document avec nom et poids ; export PDF / HTML d’un contenu ; sauvegarde complète |
+| B08 Calendrier | Type Événement (agenda public, export .ics) et calendrier éditorial mensuel |
+
+Également : 10 dernières versions par contenu avec restauration, enregistrement automatique, aperçu fidèle (gabarit capturé du site, thème générique, aperçu réel sur le site), bascule ordinateur / tablette / mobile, SEO (titre, méta-description proposée automatiquement, mots-clés), multilingue avec traductions liées, détection des conflits entre postes, programmation (déléguée à WordPress, sinon locale), reprise du site existant avec autorisation à chaque analyse (option « se souvenir »), respect de robots.txt, texte alternatif obligatoire et contrôle de la hiérarchie des titres.
+
+## Architecture
+
+```
+src/shared/      modèle de données, rendu HTML des blocs, contrôles, .ics (commun aux deux processus)
+src/main/        processus principal Electron
+  project/       dossier de projet (JSON, versions)
+  media/         médiathèque et formats (sharp)
+  connectors/    contrat commun + WordPress, REST générique, export statique (SFTP)
+  publish.ts     ordre de publication : médias → catégories/tags → contenu, conflits, déduplication
+  preview/       capture du gabarit et assemblage de l’aperçu
+  importer/      reprise du site (sitemap, robots.txt, conversion HTML → blocs)
+  consent.ts     autorisation avant toute analyse de site
+  secrets.ts     coffre chiffré (safeStorage, DPAPI sous Windows)
+  scheduler.ts   publication programmée locale
+src/preload/     pont sécurisé vers l’interface
+src/renderer/    interface React
+tests/           tests Vitest (43)
+```
+
+Le HTML produit par `src/shared/blocks.ts` est la spécification HTML de chaque bloc. Un site qui reçoit les blocs en JSON doit les afficher avec ce même HTML pour garder un rendu fidèle. Le script `RUNTIME_JS` et la feuille `BLOCKS_CSS` (vidéos chargées au clic, carrousel) doivent être chargés une fois par le site ; l’export statique les dépose dans `assets/`.
+
+## Hypothèses à valider
+
+1. **Coffre des identifiants** : chiffrement par `safeStorage` d’Electron (DPAPI, lié à la session Windows) plutôt que le Gestionnaire d’identifiants Windows. La sécurité est équivalente pour l’utilisateur et le code est plus simple à maintenir.
+2. **Événements sur WordPress** : WordPress n’a pas de type « événement ». La publication des événements y demande une extension d’agenda qui expose un type de contenu dans l’API REST (réglage « Base REST des événements »).
+3. **Champs SEO sur WordPress** : titre et méta-description SEO ne sont pas envoyés à WordPress (Yoast ou Rank Math ne les exposent pas en écriture par défaut). Ils servent à l’export statique et au connecteur REST.
+4. **Script des blocs sur WordPress** : les vidéos au clic et le carrousel ont besoin de `RUNTIME_JS` sur le site. Sans lui, la vidéo s’ouvre sur YouTube ou Vimeo et le carrousel s’affiche en liste.
+5. **Export statique** : dépôt par dossier local et SFTP. Le dépôt par Git est prévu mais pas encore développé.
+6. **Mises à jour automatiques** : prévues via les releases GitHub du dépôt (`electron-builder.yml`), non branchées dans l’application à ce stade.
+7. **Signature de l’installeur** : un certificat de signature de code est nécessaire, à fournir par le client.
+
+## Hors de cette version
+
+Formulaires (B07), nouvelle section (B05), page d’accueil (B10), filtres actualités côté site (B13), partage social (B12) : lot 2. Connecteurs Joomla, Drupal, headless (lot 2) ; Shopify, Wix, Webflow (lot 3).
