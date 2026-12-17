@@ -1,5 +1,4 @@
-// Export statique (lot 1) : fichiers HTML + médias dans un dossier local, puis dépôt optionnel par SFTP.
-// [À faire] Dépôt par Git : prévu dans l'architecture, pas encore développé.
+// Export statique (lot 1) : fichiers HTML + médias dans un dossier local, puis dépôt optionnel par SFTP et/ou Git (lot 2).
 import { promises as fs } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
 import type { Content, ContentType, RemoteRef, Taxonomy } from '@shared/model'
@@ -7,6 +6,7 @@ import { slugify } from '@shared/util'
 import type { Capabilities, Connector, ConnectorContext, MediaUpload, OutgoingContent, PulledContent, PushOptions, RemoteItem } from './types'
 import { ConnectorError } from './types'
 import { writeJsonAtomic } from '../project/store'
+import { GitPublisher, type GitRunner, type GitSettings } from './git'
 
 export interface StaticSettings {
   /** Dossier local où le site est généré. */
@@ -14,6 +14,8 @@ export interface StaticSettings {
   /** Adresse publique du site, pour les liens absolus (Open Graph, flux .ics). */
   publicBaseUrl?: string
   sftp?: { host: string; port?: number; username: string; remoteDir: string; privateKeyPath?: string }
+  /** Dépôt Git : le dossier de génération devient un dépôt, chaque publication fait un commit et l'envoie. */
+  git?: GitSettings
   /** Dossiers par type. */
   paths?: Partial<Record<ContentType, string>>
 }
@@ -39,14 +41,19 @@ type Manifest = Record<string, ManifestEntry>
 const DEFAULT_PATHS: Record<ContentType, string> = { article: 'actualites', page: '', event: 'agenda' }
 
 export class StaticConnector implements Connector {
+  private git?: GitPublisher
+
   constructor(
     private s: StaticSettings,
     private secret: string | undefined,
     private ctx: ConnectorContext,
     /** Habille le HTML du contenu dans la page complète (gabarit capturé ou générique). */
     private wrap: (out: OutgoingContent) => Promise<string>,
-    private sftpFactory?: () => Promise<SftpLike>
-  ) {}
+    private sftpFactory?: () => Promise<SftpLike>,
+    gitRunner?: GitRunner
+  ) {
+    if (s.git) this.git = new GitPublisher(s.outDir, s.git, gitRunner)
+  }
 
   describe(): Capabilities {
     return { contentTypes: ['article', 'page', 'event'], taxonomies: false, remoteDrafts: false, scheduling: false, outputs: ['html'], preview: false, pull: false }
@@ -109,7 +116,8 @@ export class StaticConnector implements Connector {
   async connect() {
     await fs.mkdir(this.s.outDir, { recursive: true })
     await this.withSftp(async (c) => c.mkdir(this.s.sftp!.remoteDir, true))
-    return { account: this.s.sftp ? `${this.s.sftp.username}@${this.s.sftp.host}` : this.s.outDir }
+    await this.git?.prepare()
+    return { account: this.s.sftp ? `${this.s.sftp.username}@${this.s.sftp.host}` : this.s.git?.remote || this.s.outDir }
   }
 
   async listRemote(type: ContentType): Promise<RemoteItem[]> {
@@ -141,11 +149,14 @@ export class StaticConnector implements Connector {
 
   async writeFile(rel: string, data: string | Buffer) {
     await this.writeLocalAndUpload(rel, data)
+    await this.git?.commitAndPush(`Mise à jour de ${rel}`)
   }
 
   async push(out: OutgoingContent, opts: PushOptions): Promise<RemoteRef> {
     if (opts.status === 'draft') throw new ConnectorError("L'export statique ne garde pas de brouillons : partagez le contenu par fichier .json.", 'Publication')
     const c = out.content
+    // Récupère d'abord les publications des autres postes (manifeste compris).
+    await this.git?.prepare()
     const m = await this.manifest()
     const rel = this.relPathFor(c)
     // Si l'adresse a changé, on retire l'ancien fichier.
@@ -155,6 +166,7 @@ export class StaticConnector implements Connector {
     const now = new Date().toISOString()
     m[c.id] = { type: c.type, title: c.title, file: rel, url: this.publicUrl(rel), modifiedAt: now, publishedAt: previous?.publishedAt ?? now }
     await writeJsonAtomic(this.manifestPath(), m)
+    await this.git?.commitAndPush(`Publication : ${c.title}`)
     return { id: c.id, url: this.publicUrl(rel), modifiedAt: now, publishedAt: m[c.id].publishedAt }
   }
 
@@ -172,12 +184,14 @@ export class StaticConnector implements Connector {
   }
 
   async unpublish(_type: ContentType, id: string): Promise<void> {
+    await this.git?.prepare()
     const m = await this.manifest()
     const e = m[id]
     if (!e) return
     await this.removeFile(e.file)
     delete m[id]
     await writeJsonAtomic(this.manifestPath(), m)
+    await this.git?.commitAndPush(`Retrait : ${e.title}`)
   }
 
   async delete(type: ContentType, id: string): Promise<void> {
