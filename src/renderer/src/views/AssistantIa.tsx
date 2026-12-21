@@ -103,6 +103,7 @@ export function AssistantIa() {
             </li>
             <li>Collez ce bloc (s’il y a déjà un bloc « mcpServers », ajoutez seulement l’entrée « editeur-pages » dedans), enregistrez, puis relancez Claude Desktop.</li>
           </ol>
+          {!showToken && <p className="muted">Le jeton est masqué (••••••••) à l’écran : utilisez le bouton « Copier », qui copie le vrai jeton, ou cochez « Afficher le jeton ».</p>}
           <pre className="code">{hide(st.desktopConfig)}</pre>
           <button onClick={() => copy(st.desktopConfig, 'Bloc de configuration')}>Copier</button>
         </details>
@@ -111,6 +112,7 @@ export function AssistantIa() {
 
       <div className="panel">
         <h2>Claude Code, Cursor, VS Code et IA qui se connectent à une adresse</h2>
+        {!showToken && <p className="muted">Le jeton est masqué à l’écran : les boutons « Copier » copient le vrai jeton.</p>}
         <p className="muted">Claude Code, dans un terminal :</p>
         <pre className="code">{hide(st.cliCommand)}</pre>
         <button onClick={() => copy(st.cliCommand, 'Commande')}>Copier la commande</button>
