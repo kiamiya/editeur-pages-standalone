@@ -1,6 +1,6 @@
 # Assistant IA : serveur MCP de l’éditeur
 
-Ajouté le 21 décembre 2026 à la demande de Kia (hors des 15 besoins du client).
+Ajouté le 21 décembre 2026 à la demande de Kia (hors des 15 besoins du client). Garde-fous ci-dessous validés par Kia le 21/12.
 
 L’éditeur embarque un serveur [MCP](https://modelcontextprotocol.io) (Model Context Protocol). Une IA compatible (Claude Desktop, Claude Code, Cursor, GitHub Copilot dans VS Code…) peut s’y brancher et travailler dans le projet ouvert : rédiger ou reprendre des contenus, proposer des catégories, écrire les textes alternatifs des images, vérifier un contenu avant publication.
 
