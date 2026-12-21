@@ -25,6 +25,7 @@ Décisions prises par Kia pendant le cadrage et le lancement, le 17 décembre 20
 | Travail à plusieurs | Le **CMS du site cible est la référence commune** pour les brouillons partagés (brouillon distant + récupération). Pour le REST générique et l'export statique, partage par fichier **.json** |
 | Configuration des outils | Un **panneau « Outils connectés »** où l’utilisateur branche et configure tous ses outils : WordPress, API REST, dossier et SFTP, puis Joomla, Drupal, headless, Shopify, Wix, Webflow, Squarespace. Les outils prévus se configurent déjà. Identifiants dans le coffre DPAPI du poste, jamais dans le projet (17/12) |
 | Agenda sur WordPress | Pas d’extension imposée : The Events Calendar par son API, ou toute extension à type personnalisé exposé à l’API, réglable dans le panneau (17/12) |
+| Assistant IA | **Serveur MCP intégré** pour brancher une IA (demande de Kia, 21/12). Choix de mise en œuvre à valider : désactivé par défaut, local au poste avec jeton, l’IA rédige localement (versions gardées) mais **chaque publication demande l’accord de l’utilisateur** ; pas de suppression ni d’ajout de fichiers par l’IA |
 | Programmation | Déléguée au CMS quand il sait le faire ; sinon publication **seulement si l'éditeur est ouvert** à l'heure prévue (accepté) |
 
 ## Contenus et données

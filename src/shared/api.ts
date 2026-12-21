@@ -47,6 +47,23 @@ export interface ImportReportDto {
   skipped: { url: string; reason: string }[]
 }
 
+/** Serveur MCP de l'éditeur : permet à une IA (Claude, Cursor…) de lire et rédiger dans le projet. */
+export interface McpStatusDto {
+  enabled: boolean
+  running: boolean
+  port: number
+  url: string
+  token: string
+  /** Message d'erreur au démarrage (port occupé…). */
+  error?: string
+  /** Bloc « mcpServers » à coller dans la configuration de Claude Desktop (passerelle stdio). */
+  desktopConfig: string
+  /** Configuration pour les clients qui se connectent en HTTP (Claude Code, Cursor, VS Code…). */
+  httpConfig: string
+  /** Commande Claude Code. */
+  cliCommand: string
+}
+
 export interface EditorApi {
   project: {
     current(): Promise<{ root: string; config: ProjectConfig } | null>
@@ -131,7 +148,14 @@ export interface EditorApi {
     siteMenus(): Promise<{ ok: boolean; menus?: { id: string; name: string }[]; message?: string }>
     sync(): Promise<{ ok: boolean; message: string }>
   }
-  on(channel: 'progress' | 'scheduler' | 'notice', fn: (msg: string) => void): () => void
+  mcp: {
+    status(): Promise<McpStatusDto>
+    setEnabled(enabled: boolean): Promise<McpStatusDto>
+    setPort(port: number): Promise<McpStatusDto>
+    regenerateToken(): Promise<McpStatusDto>
+  }
+  /** external-change : un élément a été modifié hors de l'écran (assistant IA) ; message JSON { what, id }. */
+  on(channel: 'progress' | 'scheduler' | 'notice' | 'external-change', fn: (msg: string) => void): () => void
 }
 
 export type { SiteConfig }

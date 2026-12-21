@@ -12,6 +12,7 @@ import { Tools } from './views/Tools'
 import { isAvailable, toolFor } from '@shared/catalog'
 import { Forms } from './views/Forms'
 import { Sections } from './views/Sections'
+import { AssistantIa } from './views/AssistantIa'
 
 export function App() {
   const [project, setProject] = useState<{ root: string; config: ProjectConfig } | null | undefined>(undefined)
@@ -84,6 +85,7 @@ function Shell({ onSwitch }: { onSwitch(): void }) {
         {item('Reprise du site existant', view.name === 'import', () => go({ name: 'import' }))}
         <div className="nav-group">Configuration</div>
         {item('Outils connectés', view.name === 'tools', () => go({ name: 'tools' }), config.sites.length || undefined)}
+        {item('Assistant IA (MCP)', view.name === 'assistant', () => go({ name: 'assistant' }))}
         {item('Réglages', view.name === 'settings', () => go({ name: 'settings' }))}
         <div className="spacer" />
         <button className="link" onClick={onSwitch}>
@@ -101,6 +103,7 @@ function Shell({ onSwitch }: { onSwitch(): void }) {
         {view.name === 'tools' && <Tools />}
         {view.name === 'forms' && <Forms />}
         {view.name === 'sections' && <Sections />}
+        {view.name === 'assistant' && <AssistantIa />}
       </main>
     </div>
   )

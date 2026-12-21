@@ -17,7 +17,7 @@ import { MediaLibrary } from './media/library'
 import { SecretVault } from './secrets'
 import { ConsentManager } from './consent'
 import { createConnector } from './connectors'
-import { isAvailable } from '@shared/catalog'
+import { isAvailable, toolFor } from '@shared/catalog'
 import type { Connector, MenuItemOut, OutgoingContent } from './connectors/types'
 import { ConnectorError } from './connectors/types'
 import { StaticConnector } from './connectors/static'
@@ -28,6 +28,8 @@ import { SiteImporter, USER_AGENT } from './importer/siteImport'
 import { LocalScheduler } from './scheduler'
 import { writeStaticNewsIndex } from './staticNews'
 import { startAutoUpdate } from './updater'
+import { McpController } from './mcp/controller'
+import type { McpDeps } from './mcp/tools'
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'edmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
@@ -68,7 +70,7 @@ function need(): { store: ProjectStore; library: MediaLibrary } {
   return { store, library }
 }
 
-function send(channel: 'progress' | 'scheduler' | 'notice', msg: string) {
+function send(channel: 'progress' | 'scheduler' | 'notice' | 'external-change', msg: string) {
   win?.webContents.send(channel, msg)
 }
 
@@ -226,6 +228,43 @@ async function doPublish(req: { contentId: string; status: 'draft' | 'scheduled'
     return { kind: 'error', message: err.message, step: err.step }
   }
 }
+
+// ---------- Assistant IA (serveur MCP) ----------
+// Une IA branchée sur l'éditeur lit et rédige dans le projet ouvert ; publier passe par l'accord de l'utilisateur.
+const mcpDeps: McpDeps = {
+  project: need,
+  version: app.getVersion(),
+  site: async () => {
+    try {
+      const { site } = await activeSite()
+      let capabilities = null
+      try {
+        capabilities = (await connectorFor(site)).describe()
+      } catch {
+        /* outil incomplet */
+      }
+      return { name: site.name, baseUrl: site.baseUrl, tool: toolFor(site.connector).label, capabilities }
+    } catch {
+      return null
+    }
+  },
+  publish: (req) => doPublish(req),
+  confirm: async ({ message, detail }) => {
+    if (!win) return false
+    if (win.isMinimized()) win.restore()
+    win.flashFrame(true)
+    const r = await dialog.showMessageBox(win, { type: 'question', title: 'Demande de l’assistant IA', message, detail, buttons: ['Accepter', 'Refuser'], defaultId: 1, cancelId: 1 })
+    win.flashFrame(false)
+    return r.response === 0
+  },
+  changed: (what, id) => send('external-change', JSON.stringify({ what, id }))
+}
+const mcp = new McpController(
+  userFile('assistant-ia.json'),
+  mcpDeps,
+  { exe: process.execPath, script: app.isPackaged ? join(process.resourcesPath, 'mcp-bridge.cjs') : join(app.getAppPath(), 'resources', 'mcp-bridge.cjs') },
+  (msg) => console.error(msg)
+)
 
 function newContentFromRemote(type: ContentType, base: Partial<Content>): Content {
   const now = new Date().toISOString()
@@ -549,6 +588,12 @@ function registerIpc() {
     }
   })
 
+  // ---------- Assistant IA (MCP) ----------
+  h('mcp:status', () => mcp.status())
+  h('mcp:setEnabled', (enabled: boolean) => mcp.setEnabled(enabled))
+  h('mcp:setPort', (port: number) => mcp.setPort(port))
+  h('mcp:regenerateToken', () => mcp.regenerateToken())
+
   // ---------- Autorisations ----------
   h('consent:list', () => consent().remembered())
   h('consent:forget', (origin: string) => consent().forget(origin))
@@ -611,10 +656,12 @@ app.whenReady().then(async () => {
   }
   await createWindow()
   startAutoUpdate(() => win)
+  await mcp.init().catch((e: Error) => console.error(`Serveur MCP : ${e.message}`))
 })
 
 app.on('window-all-closed', () => {
   scheduler?.stop()
+  void mcp.stop()
   app.quit()
 })
 
