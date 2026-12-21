@@ -24,7 +24,7 @@ const api: EditorApi & { pathForFile(f: File): string; openExternal(url: string)
   pickPath: inv('dialog:pickPath') as EditorApi['pickPath'],
   forms: { list: inv('forms:list'), save: inv('forms:save'), remove: inv('forms:remove'), usage: inv('forms:usage'), exportJson: inv('forms:exportJson') } as EditorApi['forms'],
   menu: { siteMenus: inv('menu:siteMenus'), sync: inv('menu:sync') } as EditorApi['menu'],
-  mcp: { status: inv('mcp:status'), setEnabled: inv('mcp:setEnabled'), setPort: inv('mcp:setPort'), regenerateToken: inv('mcp:regenerateToken') } as EditorApi['mcp'],
+  mcp: { status: inv('mcp:status'), setEnabled: inv('mcp:setEnabled'), setPort: inv('mcp:setPort'), regenerateToken: inv('mcp:regenerateToken'), installDesktop: inv('mcp:installDesktop'), showDesktopConfig: inv('mcp:showDesktopConfig') } as EditorApi['mcp'],
   updates: { status: inv('update:status'), check: inv('update:check'), download: inv('update:download'), install: inv('update:install'), setAutoCheck: inv('update:setAutoCheck'), skip: inv('update:skip') } as EditorApi['updates'],
   on(channel, fn) {
     const listener = (_e: unknown, msg: string) => fn(msg)

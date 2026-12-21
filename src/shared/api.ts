@@ -170,6 +170,10 @@ export interface EditorApi {
     setEnabled(enabled: boolean): Promise<McpStatusDto>
     setPort(port: number): Promise<McpStatusDto>
     regenerateToken(): Promise<McpStatusDto>
+    /** Ajoute l'éditeur dans %APPDATA%\Claude\claude_desktop_config.json (autres réglages gardés, copie .bak). */
+    installDesktop(): Promise<{ ok: boolean; message: string; path: string }>
+    /** Ouvre le dossier de configuration de Claude Desktop dans l'Explorateur. */
+    showDesktopConfig(): Promise<void>
   }
   updates: {
     status(): Promise<UpdateStatusDto>

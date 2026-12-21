@@ -88,6 +88,8 @@ Détail : `docs/assistant-ia-mcp.md`.
 - Serveur local `127.0.0.1` avec jeton ; passerelle stdio pour Claude Desktop lancée par l’exécutable de l’éditeur. SDK MCP officiel v2 : révision 2026-07-28 et clients 2025.
 - Vérifié dans le cloud (Linux) : 10 tests nouveaux (vrai client MCP en HTTP et par la passerelle), typage et build passent ; application lancée sous Xvfb, contenu créé par la passerelle et visible dans « Actualités ».
 
+- 21/12 : bouton « Ajouter l’éditeur à Claude Desktop » (écrit dans `%APPDATA%\Claude\claude_desktop_config.json` en gardant les autres réglages) ; consignes corrigées, le menu « Réglages › Développeur » n’étant pas trouvable par Kia.
+
 **Pas encore vérifié** : Claude Desktop sous Windows avec l’application installée.
 
 ## Fait : export de la dernière version en HTML (demande de Kia du 21/12)
