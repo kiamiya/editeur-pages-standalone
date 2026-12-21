@@ -85,6 +85,8 @@ export interface EditorApi {
     importJson(): Promise<Content | null>
     exportPdf(c: Content): Promise<boolean>
     exportHtml(c: Content): Promise<boolean>
+    /** Une version de l'historique en page HTML de relecture. */
+    exportVersionHtml(id: string, file: string): Promise<boolean>
     exportIcs(): Promise<boolean>
     backup(): Promise<boolean>
   }

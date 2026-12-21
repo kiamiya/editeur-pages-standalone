@@ -8,7 +8,7 @@ const api: EditorApi & { pathForFile(f: File): string; openExternal(url: string)
   contents: {
     list: inv('contents:list'), get: inv('contents:get'), save: inv('contents:save'), autosave: inv('contents:autosave'), remove: inv('contents:remove'), duplicate: inv('contents:duplicate'),
     versions: inv('contents:versions'), version: inv('contents:version'), restore: inv('contents:restore'), exportJson: inv('contents:exportJson'),
-    importJson: inv('contents:importJson'), exportPdf: inv('contents:exportPdf'), exportHtml: inv('contents:exportHtml'), exportIcs: inv('contents:exportIcs'), backup: inv('contents:backup')
+    importJson: inv('contents:importJson'), exportPdf: inv('contents:exportPdf'), exportHtml: inv('contents:exportHtml'), exportVersionHtml: inv('contents:exportVersionHtml'), exportIcs: inv('contents:exportIcs'), backup: inv('contents:backup')
   } as EditorApi['contents'],
   taxonomies: { list: inv('tax:list'), save: inv('tax:save'), remove: inv('tax:remove'), merge: inv('tax:merge') } as EditorApi['taxonomies'],
   media: {

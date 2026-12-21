@@ -24,7 +24,7 @@ export interface VersionInfo {
   title: string
 }
 
-interface VersionFile {
+export interface VersionFile {
   savedAt: string
   label?: string
   published: boolean
@@ -186,8 +186,13 @@ export class ProjectStore {
   }
 
   async getVersion(id: string, file: string): Promise<Content> {
+    return (await this.readVersion(id, file)).content
+  }
+
+  /** Version complète : contenu et informations (date, libellé, publiée). */
+  async readVersion(id: string, file: string): Promise<VersionFile> {
     if (!/^[\w.-]+\.json$/.test(file)) throw new Error('Version invalide')
-    return (await readJson<VersionFile>(this.path('versions', assertId(id), file))).content
+    return readJson<VersionFile>(this.path('versions', assertId(id), file))
   }
 
   async restoreVersion(id: string, file: string): Promise<Content> {
