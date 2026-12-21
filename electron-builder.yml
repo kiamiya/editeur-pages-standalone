@@ -6,6 +6,10 @@ directories:
 files:
   - out/**
   - package.json
+extraResources:
+  # Passerelle stdio du serveur MCP (Claude Desktop) : lancée par l'exécutable de l'éditeur en mode Node.
+  - from: resources/mcp-bridge.cjs
+    to: mcp-bridge.cjs
 asarUnpack:
   - node_modules/sharp/**
   - node_modules/@img/**

@@ -38,4 +38,5 @@ npm run dist:win   # installeur Windows
 - `src/main/connectors/` : contrat commun (`types.ts`) et connecteurs ; en ajouter un sans toucher à l'éditeur.
 - `src/main/publish.ts` : orchestration d'une publication.
 - `src/main/index.ts` : fenêtres, IPC, protocole `edmedia://` (médias et aperçu).
+- `src/main/mcp/` : serveur MCP « Assistant IA » (outils pour une IA, serveur local, réglages) ; passerelle stdio dans `resources/mcp-bridge.cjs`. Voir `docs/assistant-ia-mcp.md`.
 - `src/renderer/src/views/` : écrans.

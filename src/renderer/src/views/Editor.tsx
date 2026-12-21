@@ -77,7 +77,22 @@ export function Editor({ id }: { id: string }) {
       h.reset(x)
       setScheduleAt(toLocalInput(x.publishAt))
     })
-    return api.on('progress', setProgress)
+    const offProgress = api.on('progress', setProgress)
+    // Contenu modifié par l'assistant IA pendant qu'il est ouvert : on recharge la version enregistrée.
+    const offExternal = api.on('external-change', (msg) => {
+      const e = JSON.parse(msg) as { what: string; id?: string }
+      if (e.what !== 'contents' || e.id !== id) return
+      void api.contents.get(id).then((x) => {
+        h.reset(x)
+        setScheduleAt(toLocalInput(x.publishAt))
+        setSaved('saved')
+        toast('Ce contenu vient d’être modifié par l’assistant IA : version à jour affichée (l’ancienne est dans l’historique).', 'info')
+      })
+    })
+    return () => {
+      offProgress()
+      offExternal()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 

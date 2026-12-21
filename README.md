@@ -47,12 +47,18 @@ src/main/        processus principal Electron
   secrets.ts     coffre chiffré (safeStorage, DPAPI sous Windows)
   scheduler.ts   publication programmée locale
   updater.ts     mises à jour automatiques (releases GitHub)
+  mcp/           serveur MCP « Assistant IA » : outils pour une IA, serveur local, réglages (docs/assistant-ia-mcp.md)
 src/preload/     pont sécurisé vers l’interface
 src/renderer/    interface React
-tests/           tests Vitest (57)
+resources/       passerelle stdio du serveur MCP (Claude Desktop)
+tests/           tests Vitest
 ```
 
 Le HTML produit par `src/shared/blocks.ts` est la spécification HTML de chaque bloc. Un site qui reçoit les blocs en JSON doit les afficher avec ce même HTML pour garder un rendu fidèle. Le script `RUNTIME_JS` et la feuille `BLOCKS_CSS` (vidéos chargées au clic, carrousel) doivent être chargés une fois par le site ; l’export statique les dépose dans `assets/`.
+
+## Assistant IA (MCP)
+
+« Configuration › Assistant IA (MCP) » branche une IA (Claude Desktop, Claude Code, Cursor, VS Code…) sur l’éditeur par le protocole MCP : elle lit et rédige dans le projet ouvert, et chaque publication demande l’accord de l’utilisateur. Détail et garde-fous : `docs/assistant-ia-mcp.md`.
 
 ## Hypothèses à valider
 

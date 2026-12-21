@@ -16,6 +16,7 @@ export type View =
   | { name: 'tools' }
   | { name: 'forms' }
   | { name: 'sections' }
+  | { name: 'assistant' }
 
 interface AppState {
   root: string
@@ -80,9 +81,12 @@ export function AppProvider({ project, children, onToasts }: { project: { root: 
       void reload()
     })
     const off2 = api.on('notice', (m) => toast(m, 'info'))
+    // Modifications faites par l'assistant IA (serveur MCP) : listes à jour.
+    const off3 = api.on('external-change', () => void reload())
     return () => {
       off1()
       off2()
+      off3()
     }
   }, [reload, toast])
 

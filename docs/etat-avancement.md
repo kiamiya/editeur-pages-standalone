@@ -1,6 +1,6 @@
 # État d'avancement
 
-Mis à jour le 17 décembre 2026.
+Mis à jour le 21 décembre 2026.
 
 ## Fait : V1 du lot 1 (PR #1, branche `feat/v1-lot1`)
 
@@ -79,6 +79,17 @@ Détail et spécification HTML pour le site : `docs/lot2-formulaires-sections-ac
 
 **Hypothèses** : périodes calculées à l'heure de Paris ; en multilingue, la page « Actualités » ne liste que la langue par défaut ; WordPress affiche ses propres archives par catégorie et par date (rien à générer).
 
+## Fait : assistant IA, serveur MCP (demande de Kia du 21/12)
+
+Détail : `docs/assistant-ia-mcp.md`.
+
+- Écran « Configuration › Assistant IA (MCP) » : activation (désactivé par défaut), port, jeton, blocs de configuration à copier pour Claude Desktop, Claude Code, Cursor et VS Code.
+- 14 outils : lire le projet et les contenus, créer et modifier actualités, pages et événements, catégories et tags, textes alternatifs des médias, vérifier avant publication, HTML produit, publier **après accord de l’utilisateur dans l’éditeur**.
+- Serveur local `127.0.0.1` avec jeton ; passerelle stdio pour Claude Desktop lancée par l’exécutable de l’éditeur. SDK MCP officiel v2 : révision 2026-07-28 et clients 2025.
+- Vérifié dans le cloud (Linux) : 10 tests nouveaux (vrai client MCP en HTTP et par la passerelle), typage et build passent ; application lancée sous Xvfb, contenu créé par la passerelle et visible dans « Actualités ».
+
+**Pas encore vérifié** : Claude Desktop sous Windows avec l’application installée.
+
 ## Questions ouvertes
 
 Les questions à poser au client sur le lot 2 (traitement des formulaires, droits du compte WordPress sur les menus et la page d’accueil, zones de la page d’accueil) sont listées dans la section formulaires ci-dessus. La question « API Wix et Squarespace » est close (voir lot 3).
@@ -99,7 +110,7 @@ Coffre des identifiants par DPAPI (`safeStorage`) ; champs SEO non envoyés à W
 
 ## Prochaines étapes
 
-1. Kia teste sous Windows l’installeur de la CI (`main`) : panneau « Outils connectés », formulaires, sections, page d’accueil, partage et filtres.
+1. Kia teste sous Windows l’installeur de la CI (`main`) : panneau « Outils connectés », formulaires, sections, page d’accueil, partage et filtres, et l’assistant IA avec Claude Desktop.
 2. Premier tag `v0.1.0` pour une release.
 3. Essais de publication réels sur des sites de test : The Events Calendar, Joomla, Strapi 5, Shopify, Wix, Webflow (accès à obtenir).
 4. Réponses du client aux questions du lot 2.

@@ -225,3 +225,4 @@ input.h4 { font-size: 1.1rem; font-weight: 600; }
 .tool-tile p { margin: 0; flex: 1; }
 .tool-tile button { align-self: flex-start; }
 .tool-form { border-left: 4px solid var(--accent); }
+pre.code { background: #1e1e1e; color: #e5e7eb; padding: .75rem 1rem; overflow-x: auto; font-size: .8rem; white-space: pre; }
