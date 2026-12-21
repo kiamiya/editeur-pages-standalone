@@ -90,6 +90,14 @@ Détail : `docs/assistant-ia-mcp.md`.
 
 **Pas encore vérifié** : Claude Desktop sous Windows avec l’application installée.
 
+## Fait : export des versions en HTML (demande de Kia du 21/12)
+
+- Les versions restent enregistrées en `.json` dans `versions/<id du contenu>/` (format nécessaire pour les restaurer).
+- Dans « Versions et partage › Historique », chaque version a un lien **HTML** qui l’enregistre en page autonome pour relecture, et le bouton **Exporter toutes les versions en HTML** écrit une page par version dans le dossier choisi.
+- La page est rendue comme l’export HTML de l’aperçu : gabarit du site (sinon thème générique), images intégrées pour l’envoi par e-mail, avec un bandeau en tête « Copie de relecture · Version du … · libellé · publiée ». Nom proposé : `<adresse>_version-AAAA-MM-JJ_HHhMM.html`.
+- Code : `src/shared/versionExport.ts`, IPC `contents:exportVersionHtml` et `contents:exportVersionsHtml` ; tests `tests/versions-html.test.ts`.
+- **Pas encore vérifié** : l’écran sous Windows.
+
 ## Questions ouvertes
 
 Les questions à poser au client sur le lot 2 (traitement des formulaires, droits du compte WordPress sur les menus et la page d’accueil, zones de la page d’accueil) sont listées dans la section formulaires ci-dessus. La question « API Wix et Squarespace » est close (voir lot 3).

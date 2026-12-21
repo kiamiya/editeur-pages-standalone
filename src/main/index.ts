@@ -11,6 +11,7 @@ import { BLOCKS_CSS, RUNTIME_JS, renderBlocks } from '@shared/blocks'
 import { isAbsoluteHttpUrl } from '@shared/share'
 import { eventsToIcs } from '@shared/ics'
 import { escapeHtml, newId } from '@shared/util'
+import { insertBanner, versionBanner, versionFileName } from '@shared/versionExport'
 import type { PublishResultDto } from '@shared/api'
 import { ProjectStore } from './project/store'
 import { MediaLibrary } from './media/library'
@@ -176,6 +177,23 @@ async function renderPreview(c: Content, mode: 'template' | 'generic') {
 
 const previewCache = new Map<string, string>()
 
+/** Page autonome pour relecture : rendu dans le gabarit, images intégrées en data: pour l'envoyer par e-mail. */
+async function standaloneHtml(c: Content): Promise<string> {
+  let { html } = await renderPreview(c, 'template')
+  const { library, store } = need()
+  const formats = (await store.getConfig()).mediaFormats
+  for (const m of await library.list()) {
+    const re = new RegExp(`edmedia://media/${m.id}\\?(?:f=([\\w-]+)&)?v=[\\w]*`, 'g')
+    for (const match of [...html.matchAll(re)]) {
+      const fmt = match[1] ? formats.find((f) => f.name === match[1]) : undefined
+      const v = await library.variant(m.id, fmt)
+      const data = `data:${v.mime};base64,${(await fs.readFile(v.path)).toString('base64')}`
+      html = html.split(match[0]).join(data)
+    }
+  }
+  return html
+}
+
 async function setProject(s: ProjectStore) {
   store = s
   library = new MediaLibrary(s)
@@ -324,21 +342,32 @@ function registerIpc() {
   h('contents:exportHtml', async (c: Content) => {
     const r = await dialog.showSaveDialog(win!, { defaultPath: `${c.slug || 'apercu'}.html`, filters: [{ name: 'Page HTML', extensions: ['html'] }] })
     if (r.canceled || !r.filePath) return false
-    // Page autonome pour relecture : images intégrées en data: pour l'envoyer par e-mail.
-    let { html } = await renderPreview(c, 'template')
-    const { library } = need()
-    for (const m of await library.list()) {
-      const re = new RegExp(`edmedia://media/${m.id}\\?(?:f=([\\w-]+)&)?v=[\\w]*`, 'g')
-      const matches = [...html.matchAll(re)]
-      for (const match of matches) {
-        const fmt = match[1] ? (await need().store.getConfig()).mediaFormats.find((f) => f.name === match[1]) : undefined
-        const v = await library.variant(m.id, fmt)
-        const data = `data:${v.mime};base64,${(await fs.readFile(v.path)).toString('base64')}`
-        html = html.split(match[0]).join(data)
-      }
-    }
-    await fs.writeFile(r.filePath, html, 'utf8')
+    await fs.writeFile(r.filePath, await standaloneHtml(c), 'utf8')
     return true
+  })
+  // Une version de l'historique en page HTML de relecture (bandeau indiquant la version).
+  h('contents:exportVersionHtml', async (id: string, file: string) => {
+    const v = await need().store.readVersion(id, file)
+    const r = await dialog.showSaveDialog(win!, {
+      defaultPath: versionFileName(v.content.slug, v.savedAt),
+      filters: [{ name: 'Page HTML', extensions: ['html'] }]
+    })
+    if (r.canceled || !r.filePath) return false
+    await fs.writeFile(r.filePath, insertBanner(await standaloneHtml(v.content), versionBanner(v)), 'utf8')
+    return true
+  })
+  // Toutes les versions d'un contenu, une page HTML par version, dans le dossier choisi.
+  h('contents:exportVersionsHtml', async (id: string) => {
+    const { store } = need()
+    const list = await store.listVersions(id)
+    if (!list.length) return 0
+    const r = await dialog.showOpenDialog(win!, { title: 'Dossier où enregistrer les versions', properties: ['openDirectory', 'createDirectory'] })
+    if (r.canceled || !r.filePaths[0]) return 0
+    for (const info of list) {
+      const v = await store.readVersion(id, info.file)
+      await fs.writeFile(join(r.filePaths[0], versionFileName(v.content.slug, v.savedAt)), insertBanner(await standaloneHtml(v.content), versionBanner(v)), 'utf8')
+    }
+    return list.length
   })
   h('contents:exportPdf', async (c: Content) => {
     const r = await dialog.showSaveDialog(win!, { defaultPath: `${c.slug || 'contenu'}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] })

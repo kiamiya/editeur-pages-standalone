@@ -107,6 +107,7 @@ code, .code { font-family: Consolas, monospace; font-size: 13px; }
 .cover { width: 100%; height: auto; display: block; margin-bottom: .25rem; }
 .versions { list-style: none; padding: 0; margin: 0; }
 .versions li { display: flex; justify-content: space-between; gap: .5rem; padding: .4rem 0; border-bottom: 1px solid #f0f0f1; }
+.versions .version-actions { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; }
 
 .blocks { display: flex; flex-direction: column; gap: .25rem; }
 .block { background: #fff; border: 1px solid transparent; padding: .5rem .75rem; position: relative; }

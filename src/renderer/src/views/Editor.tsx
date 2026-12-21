@@ -466,6 +466,16 @@ export function Editor({ id }: { id: string }) {
             <h3>Versions et partage</h3>
             <button onClick={async () => setVersions(await api.contents.versions(c.id))}>Historique (10 dernières)</button>
             <button onClick={() => api.contents.exportJson(c.id)}>Exporter en .json</button>
+            {versions && versions.length > 0 && (
+              <button
+                onClick={async () => {
+                  const n = await api.contents.exportVersionsHtml(c.id)
+                  if (n) toast(`${n} version${n > 1 ? 's' : ''} enregistrée${n > 1 ? 's' : ''} en HTML.`, 'success')
+                }}
+              >
+                Exporter toutes les versions en HTML
+              </button>
+            )}
             {versions && (
               <ul className="versions">
                 {versions.map((v) => (
@@ -475,17 +485,28 @@ export function Editor({ id }: { id: string }) {
                       <br />
                       <small className="muted">{v.label}</small>
                     </span>
-                    <button
-                      className="link"
-                      onClick={async () => {
-                        if (!confirm('Restaurer cette version ? La version actuelle reste dans l’historique.')) return
-                        const r = await api.contents.restore(c.id, v.file)
-                        h.reset(r)
-                        setVersions(await api.contents.versions(c.id))
-                      }}
-                    >
-                      Restaurer
-                    </button>
+                    <span className="version-actions">
+                      <button
+                        className="link"
+                        onClick={async () => {
+                          if (!confirm('Restaurer cette version ? La version actuelle reste dans l’historique.')) return
+                          const r = await api.contents.restore(c.id, v.file)
+                          h.reset(r)
+                          setVersions(await api.contents.versions(c.id))
+                        }}
+                      >
+                        Restaurer
+                      </button>
+                      <button
+                        className="link"
+                        title="Enregistrer cette version en page HTML lisible, pour la relecture"
+                        onClick={async () => {
+                          if (await api.contents.exportVersionHtml(c.id, v.file)) toast('Version enregistrée en HTML.', 'success')
+                        }}
+                      >
+                        HTML
+                      </button>
+                    </span>
                   </li>
                 ))}
               </ul>

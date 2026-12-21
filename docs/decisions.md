@@ -11,7 +11,7 @@ Décisions prises par Kia pendant le cadrage et le lancement, le 17 décembre 20
 | Utilisateurs | **Aucun rôle ni circuit de validation** : chaque utilisateur peut tout faire ; les droits sont ceux de son compte sur le site cible |
 | Rendu | Prévisualisation **fidèle** au site cible ; s'inspirer des modèles du marché et laisser le client choisir (HTML ou blocs, langues, connecteur) |
 | Langues | Monolingue ou multilingue au choix de l'utilisateur |
-| Versions | 10 dernières versions de chaque contenu |
+| Versions | 10 dernières versions de chaque contenu, gardées en JSON ; **export en page HTML de relecture** d’une version ou de toutes (demande de Kia, 21/12) |
 | Calendrier | Les deux sens : agenda public (événements) **et** calendrier éditorial interne |
 
 ## Technique
