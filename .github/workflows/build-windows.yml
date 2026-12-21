@@ -41,6 +41,15 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         run: npx electron-builder --win --publish never
         # Signature : ajouter CSC_LINK et CSC_KEY_PASSWORD en secrets du dépôt quand le certificat sera fourni.
+      - name: Release brouillon créée avant l'envoi
+        # Sans elle, electron-builder envoie les fichiers en parallèle et peut créer deux brouillons.
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes ""
       - name: Installeur publié dans la release
         if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         run: npx electron-builder --win --publish always
