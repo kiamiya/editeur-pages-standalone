@@ -8,7 +8,7 @@ const api: EditorApi & { pathForFile(f: File): string; openExternal(url: string)
   contents: {
     list: inv('contents:list'), get: inv('contents:get'), save: inv('contents:save'), autosave: inv('contents:autosave'), remove: inv('contents:remove'), duplicate: inv('contents:duplicate'),
     versions: inv('contents:versions'), version: inv('contents:version'), restore: inv('contents:restore'), exportJson: inv('contents:exportJson'),
-    importJson: inv('contents:importJson'), exportPdf: inv('contents:exportPdf'), exportHtml: inv('contents:exportHtml'), exportIcs: inv('contents:exportIcs'), backup: inv('contents:backup')
+    importJson: inv('contents:importJson'), exportPdf: inv('contents:exportPdf'), exportHtml: inv('contents:exportHtml'), exportVersionHtml: inv('contents:exportVersionHtml'), exportIcs: inv('contents:exportIcs'), backup: inv('contents:backup')
   } as EditorApi['contents'],
   taxonomies: { list: inv('tax:list'), save: inv('tax:save'), remove: inv('tax:remove'), merge: inv('tax:merge') } as EditorApi['taxonomies'],
   media: {
@@ -25,6 +25,7 @@ const api: EditorApi & { pathForFile(f: File): string; openExternal(url: string)
   forms: { list: inv('forms:list'), save: inv('forms:save'), remove: inv('forms:remove'), usage: inv('forms:usage'), exportJson: inv('forms:exportJson') } as EditorApi['forms'],
   menu: { siteMenus: inv('menu:siteMenus'), sync: inv('menu:sync') } as EditorApi['menu'],
   mcp: { status: inv('mcp:status'), setEnabled: inv('mcp:setEnabled'), setPort: inv('mcp:setPort'), regenerateToken: inv('mcp:regenerateToken'), installDesktop: inv('mcp:installDesktop'), showDesktopConfig: inv('mcp:showDesktopConfig') } as EditorApi['mcp'],
+  updates: { status: inv('update:status'), check: inv('update:check'), download: inv('update:download'), install: inv('update:install'), setAutoCheck: inv('update:setAutoCheck'), skip: inv('update:skip') } as EditorApi['updates'],
   on(channel, fn) {
     const listener = (_e: unknown, msg: string) => fn(msg)
     ipcRenderer.on(channel, listener)

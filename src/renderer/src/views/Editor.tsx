@@ -163,6 +163,12 @@ export function Editor({ id }: { id: string }) {
   if (!c) return <p>Chargement…</p>
   const update = (patch: Partial<Content>) => h.set({ ...c, ...patch } as Content)
 
+  const exportLatestVersion = async () => {
+    const [latest] = await api.contents.versions(c.id)
+    if (!latest) return toast('Aucune version enregistrée pour ce contenu : cliquez d’abord sur « Enregistrer une version ».', 'info')
+    if (await api.contents.exportVersionHtml(c.id, latest.file)) toast('Dernière version enregistrée en HTML.', 'success')
+  }
+
   const saveVersion = async () => {
     const s = await api.contents.save(c, 'Enregistrement')
     h.reset(s)
@@ -239,6 +245,9 @@ export function Editor({ id }: { id: string }) {
           </button>
         </div>
         <button onClick={saveVersion}>Enregistrer une version</button>
+        <button onClick={exportLatestVersion} title="Enregistre la dernière version en page HTML lisible, pour la relecture">
+          Dernière version en HTML
+        </button>
         {caps?.remoteDrafts && (
           <button onClick={() => publish('draft')} disabled={!!busy} title="Envoie le brouillon au site, qui sert de référence commune">
             {busy === 'draft' ? 'Envoi…' : 'Partager le brouillon'}

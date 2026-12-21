@@ -13,6 +13,7 @@ import { isAvailable, toolFor } from '@shared/catalog'
 import { Forms } from './views/Forms'
 import { Sections } from './views/Sections'
 import { AssistantIa } from './views/AssistantIa'
+import { Updates, useUpdateStatus } from './views/Updates'
 
 export function App() {
   const [project, setProject] = useState<{ root: string; config: ProjectConfig } | null | undefined>(undefined)
@@ -57,6 +58,8 @@ export function App() {
 
 function Shell({ onSwitch }: { onSwitch(): void }) {
   const { view, go, config, contents } = useApp()
+  const upd = useUpdateStatus()
+  const newVersion = upd && ['available', 'downloading', 'downloaded'].includes(upd.state) ? 1 : undefined
   const site = config.sites.find((s) => s.id === config.activeSiteId) ?? config.sites.find((s) => isAvailable(s.connector))
   const count = (t: string) => contents.filter((c) => c.type === t).length
   const item = (label: string, active: boolean, onClick: () => void, badge?: number) => (
@@ -86,6 +89,7 @@ function Shell({ onSwitch }: { onSwitch(): void }) {
         <div className="nav-group">Configuration</div>
         {item('Outils connectés', view.name === 'tools', () => go({ name: 'tools' }), config.sites.length || undefined)}
         {item('Assistant IA (MCP)', view.name === 'assistant', () => go({ name: 'assistant' }))}
+        {item('Mises à jour', view.name === 'updates', () => go({ name: 'updates' }), newVersion)}
         {item('Réglages', view.name === 'settings', () => go({ name: 'settings' }))}
         <div className="spacer" />
         <button className="link" onClick={onSwitch}>
@@ -104,6 +108,7 @@ function Shell({ onSwitch }: { onSwitch(): void }) {
         {view.name === 'forms' && <Forms />}
         {view.name === 'sections' && <Sections />}
         {view.name === 'assistant' && <AssistantIa />}
+        {view.name === 'updates' && <Updates />}
       </main>
     </div>
   )
