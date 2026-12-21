@@ -37,6 +37,10 @@ export function AssistantIa() {
     await navigator.clipboard.writeText(text)
     toast(`${what} copié.`, 'success')
   }
+  const installDesktop = async () => {
+    const r = await api.mcp.installDesktop()
+    toast(r.message, r.ok ? 'success' : 'error')
+  }
   const hide = (text: string) => (showToken ? text : text.split(st.token).join('••••••••'))
 
   return (
@@ -79,13 +83,30 @@ export function AssistantIa() {
       </div>
 
       <div className="panel">
-        <h2>Claude Desktop et IA qui lancent un programme</h2>
-        <p className="muted">
-          Dans Claude Desktop : Réglages › Développeur › Modifier la configuration, puis collez ce bloc dans <code>claude_desktop_config.json</code> (à fusionner avec un bloc
-          « mcpServers » existant) et redémarrez Claude.
+        <h2>Claude Desktop</h2>
+        <p>
+          <button className="primary" disabled={!st.enabled} onClick={installDesktop}>
+            Ajouter l’éditeur à Claude Desktop
+          </button>
         </p>
-        <pre className="code">{hide(st.desktopConfig)}</pre>
-        <button onClick={() => copy(st.desktopConfig, 'Bloc de configuration')}>Copier</button>
+        <p className="muted">
+          Le bouton inscrit l’éditeur dans le fichier de configuration de Claude Desktop, <code>%APPDATA%\Claude\claude_desktop_config.json</code>, en gardant vos autres
+          réglages (copie de l’ancien fichier en <code>.bak</code>). Ensuite, quittez complètement Claude Desktop (icône près de l’horloge › Quitter) et relancez-le : dans une
+          conversation, le bouton « + » › Connecteurs doit afficher « editeur-pages ».
+        </p>
+        <details>
+          <summary>Faire la manipulation à la main</summary>
+          <ol>
+            <li>
+              Ouvrez le fichier <code>%APPDATA%\Claude\claude_desktop_config.json</code> avec le Bloc-notes (collez <code>%APPDATA%\Claude</code> dans la barre d’adresse de
+              l’Explorateur). <button className="link" onClick={() => api.mcp.showDesktopConfig()}>Ouvrir le dossier</button>
+            </li>
+            <li>Collez ce bloc (s’il y a déjà un bloc « mcpServers », ajoutez seulement l’entrée « editeur-pages » dedans), enregistrez, puis relancez Claude Desktop.</li>
+          </ol>
+          <pre className="code">{hide(st.desktopConfig)}</pre>
+          <button onClick={() => copy(st.desktopConfig, 'Bloc de configuration')}>Copier</button>
+        </details>
+        <p className="muted">En cas de souci, le journal de Claude Desktop est dans <code>%APPDATA%\Claude\logs\mcp-server-editeur-pages.log</code>.</p>
       </div>
 
       <div className="panel">

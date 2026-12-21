@@ -8,7 +8,8 @@ L’éditeur embarque un serveur [MCP](https://modelcontextprotocol.io) (Model C
 
 1. Menu « Configuration › Assistant IA (MCP) » : cocher « Activer le serveur MCP sur ce poste ».
 2. Copier le bloc qui correspond à l’IA :
-   - **Claude Desktop** (et les IA qui lancent un programme) : bloc `mcpServers` à coller dans `claude_desktop_config.json`, puis redémarrer Claude.
+   - **Claude Desktop** : bouton « Ajouter l’éditeur à Claude Desktop ». Il inscrit l’éditeur dans `%APPDATA%\Claude\claude_desktop_config.json` en gardant les autres réglages (copie `.bak`, fichier illisible jamais écrasé). À la main : ouvrir ce fichier avec le Bloc-notes et y coller le bloc `mcpServers` affiché. Puis quitter complètement Claude Desktop (icône près de l’horloge › Quitter) et le relancer ; « + › Connecteurs » doit afficher « editeur-pages ». Journal en cas de souci : `%APPDATA%\Claude\logs\mcp-server-editeur-pages.log`.
+     Le menu « Settings › Developer › Edit Config » cité par la [documentation MCP](https://modelcontextprotocol.io/docs/develop/connect-local-servers) est celui de la fenêtre de réglages de l’application (menu de l’application), pas les réglages du compte dans la fenêtre de conversation : Kia ne l’a pas trouvé le 21/12, d’où le bouton.
    - **Claude Code** : commande `claude mcp add --transport http …` à lancer dans un terminal.
    - **Cursor, VS Code et autres clients HTTP** : bloc `mcpServers` de type `http`, avec l’en-tête `Authorization`.
 3. L’éditeur doit rester ouvert pendant que l’IA travaille.

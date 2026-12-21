@@ -593,6 +593,17 @@ function registerIpc() {
   h('mcp:setEnabled', (enabled: boolean) => mcp.setEnabled(enabled))
   h('mcp:setPort', (port: number) => mcp.setPort(port))
   h('mcp:regenerateToken', () => mcp.regenerateToken())
+  h('mcp:installDesktop', () => mcp.installInClaudeDesktop(app.getPath('appData')))
+  h('mcp:showDesktopConfig', async () => {
+    const dir = join(app.getPath('appData'), 'Claude')
+    const file = join(dir, 'claude_desktop_config.json')
+    try {
+      await fs.access(file)
+      shell.showItemInFolder(file)
+    } catch {
+      await shell.openPath(dir)
+    }
+  })
 
   // ---------- Autorisations ----------
   h('consent:list', () => consent().remembered())

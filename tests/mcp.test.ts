@@ -190,3 +190,28 @@ describe('passerelle stdio (Claude Desktop…)', () => {
     await client.close().catch(() => undefined)
   }, 30000)
 })
+
+describe('ajout à Claude Desktop', () => {
+  it('ajoute l’éditeur en gardant les autres serveurs, sans jamais écraser un fichier illisible', async () => {
+    const { McpController } = await import('../src/main/mcp/controller')
+    const { mkdir, readFile, writeFile } = await import('node:fs/promises')
+    const dir = await tempDir('ed-appdata-')
+    const ctl = new McpController(join(dir, 'assistant-ia.json'), {} as McpDeps, { exe: 'C:\\Programmes\\Éditeur de pages\\Éditeur de pages.exe', script: 'C:\\x\\mcp-bridge.cjs' })
+    expect((await ctl.installInClaudeDesktop(dir)).ok).toBe(false)
+
+    const file = join(dir, 'Claude', 'claude_desktop_config.json')
+    await mkdir(join(dir, 'Claude'))
+    await writeFile(file, JSON.stringify({ mcpServers: { autre: { command: 'x' } }, preferences: { a: 1 } }))
+    const r = await ctl.installInClaudeDesktop(dir)
+    expect(r.ok).toBe(true)
+    const cfg = JSON.parse(await readFile(file, 'utf8'))
+    expect(Object.keys(cfg.mcpServers)).toEqual(['autre', 'editeur-pages'])
+    expect(cfg.preferences).toEqual({ a: 1 })
+    expect(cfg.mcpServers['editeur-pages'].env.ELECTRON_RUN_AS_NODE).toBe('1')
+    expect(cfg.mcpServers['editeur-pages'].env.EDITEUR_MCP_TOKEN).toBe((await ctl.status()).token)
+
+    await writeFile(file, '{ cassé')
+    expect((await ctl.installInClaudeDesktop(dir)).ok).toBe(false)
+    expect(await readFile(file, 'utf8')).toBe('{ cassé')
+  })
+})
