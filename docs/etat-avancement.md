@@ -110,7 +110,7 @@ Détail et procédure de publication : `docs/mises-a-jour.md`.
 - CI : un tag `v*` qui ne correspond pas à la version de `package.json` est refusé.
 - Vérifié dans le cloud (Linux) : 6 tests nouveaux (faux electron-updater), typage et build.
 
-**Pas encore vérifié** : une vraie mise à jour sous Windows. Il faut deux releases publiées : `v0.1.0` à installer, puis une version supérieure à proposer. **Aucune release n’est publiée à ce jour.**
+**Pas encore vérifié** : une vraie mise à jour sous Windows. Tag `v0.1.0` poussé le 21/12 (installeur en brouillon, à publier puis installer) ; version passée à `0.1.1` (avec le bouton Claude Desktop, PR #10) pour essayer la proposition de mise à jour.
 
 ## Questions ouvertes
 
