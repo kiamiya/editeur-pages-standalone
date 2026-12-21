@@ -24,6 +24,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Version du tag = version de package.json
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          attendu="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$attendu" ]; then
+            echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à la version de package.json ($attendu). Mettre à jour package.json avant de créer le tag."
+            exit 1
+          fi
       - run: npm ci
       - run: npm test
       - run: npm run typecheck

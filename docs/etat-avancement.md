@@ -98,6 +98,18 @@ Détail : `docs/assistant-ia-mcp.md`.
 - Code : `src/shared/versionExport.ts`, IPC `contents:exportVersionHtml` ; tests `tests/versions-html.test.ts`.
 - **Pas encore vérifié** : l’écran sous Windows.
 
+## Fait : proposition des mises à jour dans l’éditeur (demande de Kia du 21/12)
+
+Détail et procédure de publication : `docs/mises-a-jour.md`.
+
+- Avant : la nouvelle version se téléchargeait seule, puis l’éditeur proposait de redémarrer.
+- Maintenant : quand une release plus récente est publiée sur GitHub, l’éditeur **propose** de remplacer la version actuelle (numéros, nouveautés de la release) : installer, plus tard, ou ignorer cette version. Rien n’est téléchargé sans accord ; après téléchargement, redémarrer maintenant ou à la fermeture.
+- Écran « Configuration › Mises à jour » : version installée, recherche à la demande, installation, vérification automatique désactivable ; pastille dans le menu quand une version est disponible.
+- CI : un tag `v*` qui ne correspond pas à la version de `package.json` est refusé.
+- Vérifié dans le cloud (Linux) : 6 tests nouveaux (faux electron-updater), typage et build.
+
+**Pas encore vérifié** : une vraie mise à jour sous Windows. Il faut deux releases publiées : `v0.1.0` à installer, puis une version supérieure à proposer. **Aucune release n’est publiée à ce jour.**
+
 ## Questions ouvertes
 
 Les questions à poser au client sur le lot 2 (traitement des formulaires, droits du compte WordPress sur les menus et la page d’accueil, zones de la page d’accueil) sont listées dans la section formulaires ci-dessus. La question « API Wix et Squarespace » est close (voir lot 3).
@@ -119,6 +131,6 @@ Coffre des identifiants par DPAPI (`safeStorage`) ; champs SEO non envoyés à W
 ## Prochaines étapes
 
 1. Kia teste sous Windows l’installeur de la CI (`main`) : panneau « Outils connectés », formulaires, sections, page d’accueil, partage et filtres, et l’assistant IA avec Claude Desktop.
-2. Premier tag `v0.1.0` pour une release.
+2. Premier tag `v0.1.0` pour une release (avec l’accord de Kia), puis une version `0.1.1` pour essayer la mise à jour sous Windows.
 3. Essais de publication réels sur des sites de test : The Events Calendar, Joomla, Strapi 5, Shopify, Wix, Webflow (accès à obtenir).
 4. Réponses du client aux questions du lot 2.

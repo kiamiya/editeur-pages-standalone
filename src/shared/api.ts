@@ -64,6 +64,21 @@ export interface McpStatusDto {
   cliCommand: string
 }
 
+/** Mises à jour de l'éditeur (releases GitHub publiées). */
+export interface UpdateStatusDto {
+  currentVersion: string
+  /** Faux dans l'application lancée en développement. */
+  enabled: boolean
+  autoCheck: boolean
+  state: 'disabled' | 'idle' | 'checking' | 'up-to-date' | 'available' | 'downloading' | 'downloaded' | 'error'
+  available?: { version: string; notes: string; date?: string }
+  percent?: number
+  lastCheck?: string
+  error?: string
+  /** Version que l'utilisateur a choisi d'ignorer. */
+  skippedVersion?: string
+}
+
 export interface EditorApi {
   project: {
     current(): Promise<{ root: string; config: ProjectConfig } | null>
@@ -156,8 +171,17 @@ export interface EditorApi {
     setPort(port: number): Promise<McpStatusDto>
     regenerateToken(): Promise<McpStatusDto>
   }
-  /** external-change : un élément a été modifié hors de l'écran (assistant IA) ; message JSON { what, id }. */
-  on(channel: 'progress' | 'scheduler' | 'notice' | 'external-change', fn: (msg: string) => void): () => void
+  updates: {
+    status(): Promise<UpdateStatusDto>
+    check(): Promise<UpdateStatusDto>
+    download(): Promise<UpdateStatusDto>
+    install(): Promise<void>
+    setAutoCheck(on: boolean): Promise<UpdateStatusDto>
+    skip(version: string): Promise<UpdateStatusDto>
+  }
+  /** external-change : un élément a été modifié hors de l'écran (assistant IA) ; message JSON { what, id }.
+   *  update : état des mises à jour, message JSON UpdateStatusDto. */
+  on(channel: 'progress' | 'scheduler' | 'notice' | 'external-change' | 'update', fn: (msg: string) => void): () => void
 }
 
 export type { SiteConfig }

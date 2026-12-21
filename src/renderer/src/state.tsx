@@ -17,6 +17,7 @@ export type View =
   | { name: 'forms' }
   | { name: 'sections' }
   | { name: 'assistant' }
+  | { name: 'updates' }
 
 interface AppState {
   root: string
