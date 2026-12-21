@@ -356,19 +356,6 @@ function registerIpc() {
     await fs.writeFile(r.filePath, insertBanner(await standaloneHtml(v.content), versionBanner(v)), 'utf8')
     return true
   })
-  // Toutes les versions d'un contenu, une page HTML par version, dans le dossier choisi.
-  h('contents:exportVersionsHtml', async (id: string) => {
-    const { store } = need()
-    const list = await store.listVersions(id)
-    if (!list.length) return 0
-    const r = await dialog.showOpenDialog(win!, { title: 'Dossier où enregistrer les versions', properties: ['openDirectory', 'createDirectory'] })
-    if (r.canceled || !r.filePaths[0]) return 0
-    for (const info of list) {
-      const v = await store.readVersion(id, info.file)
-      await fs.writeFile(join(r.filePaths[0], versionFileName(v.content.slug, v.savedAt)), insertBanner(await standaloneHtml(v.content), versionBanner(v)), 'utf8')
-    }
-    return list.length
-  })
   h('contents:exportPdf', async (c: Content) => {
     const r = await dialog.showSaveDialog(win!, { defaultPath: `${c.slug || 'contenu'}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (r.canceled || !r.filePath) return false

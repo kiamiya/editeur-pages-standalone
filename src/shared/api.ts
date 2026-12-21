@@ -87,8 +87,6 @@ export interface EditorApi {
     exportHtml(c: Content): Promise<boolean>
     /** Une version de l'historique en page HTML de relecture. */
     exportVersionHtml(id: string, file: string): Promise<boolean>
-    /** Toutes les versions d'un contenu en pages HTML dans un dossier ; renvoie le nombre de pages écrites. */
-    exportVersionsHtml(id: string): Promise<number>
     exportIcs(): Promise<boolean>
     backup(): Promise<boolean>
   }
