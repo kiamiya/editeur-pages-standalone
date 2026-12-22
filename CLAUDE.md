@@ -39,4 +39,5 @@ npm run dist:win   # installeur Windows
 - `src/main/publish.ts` : orchestration d'une publication.
 - `src/main/index.ts` : fenêtres, IPC, protocole `edmedia://` (médias et aperçu).
 - `src/main/mcp/` : serveur MCP « Assistant IA » (outils pour une IA, serveur local, réglages) ; passerelle stdio dans `resources/mcp-bridge.cjs`. Voir `docs/assistant-ia-mcp.md`.
+- `src/main/analytics/` : statistiques Google Analytics (lecture seule). Voir `docs/google-analytics.md`.
 - `src/renderer/src/views/` : écrans.

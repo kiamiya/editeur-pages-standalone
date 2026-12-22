@@ -9,6 +9,7 @@ import {
 } from '@shared/catalog'
 import { newId } from '@shared/util'
 import { api, useApp } from '../state'
+import { AnalyticsPanel } from '../components/AnalyticsPanel'
 
 type Check = { ok: boolean; message: string; at: string }
 
@@ -172,6 +173,8 @@ export function Tools() {
           Un outil « prévu » peut déjà être configuré et ses identifiants enregistrés : la publication sera possible dès que son connecteur sera livré, sans rien ressaisir.
         </p>
       </div>
+
+      <AnalyticsPanel />
 
       <ConsentPanel />
     </section>

@@ -2,6 +2,7 @@
 import type { Content, ContentType, Media, ProjectConfig, SiteConfig, Taxonomy } from './model'
 import type { Issue } from './blocks'
 import type { FormDefinition } from './forms'
+import type { AnalyticsConfig, AnalyticsPeriod, AnalyticsReport } from './analytics'
 
 export interface VersionInfo {
   file: string
@@ -164,6 +165,17 @@ export interface EditorApi {
   menu: {
     siteMenus(): Promise<{ ok: boolean; menus?: { id: string; name: string }[]; message?: string }>
     sync(): Promise<{ ok: boolean; message: string }>
+  }
+  /** Statistiques Google Analytics (lecture seule). La clé d'accès ne sort jamais du processus principal. */
+  analytics: {
+    /** Adresse du compte de service dont la clé est sur ce poste, ou null. */
+    account(id: string): Promise<string | null>
+    /** Choisit le fichier .json de la clé et le range dans le coffre ; null si annulé. */
+    importKey(id: string): Promise<{ ok: boolean; message: string; account?: string } | null>
+    deleteKey(id: string): Promise<void>
+    /** Teste la configuration en cours de saisie. */
+    test(cfg: AnalyticsConfig): Promise<{ ok: boolean; message: string }>
+    report(days: AnalyticsPeriod): Promise<{ ok: true; report: AnalyticsReport } | { ok: false; message: string }>
   }
   mcp: {
     status(): Promise<McpStatusDto>
