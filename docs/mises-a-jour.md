@@ -25,7 +25,9 @@ Code : `src/main/updates.ts` (logique, testée dans `tests/mises-a-jour.test.ts`
    ```
    La CI « Build Windows » vérifie que le tag correspond à `package.json`, lance les tests, construit l'installeur et le dépose dans une **release brouillon** `v0.2.0` (fichiers `.exe`, `.exe.blockmap`, `latest.yml`).
 3. **Notes** : dans GitHub, Releases, ouvrir le brouillon et écrire les nouveautés en français : c'est le texte affiché dans la fenêtre de proposition.
-4. **Publier** la release (« Publish release »). Dès cet instant, les éditeurs installés la proposent à leur prochaine vérification. Un brouillon ou une pré-version n'est jamais proposé.
+4. **Publier** la release (« Publish release »), case « Set as a pre-release » **décochée** et « Set as the latest release » cochée. Attendre le brouillon de la CI (environ 6 minutes après le tag) plutôt que de créer la release à la main. Dès cet instant, les éditeurs installés la proposent à leur prochaine vérification. Un brouillon ou une pré-version n'est jamais proposé.
+
+Message « No published versions on GitHub » dans l'éditeur : toutes les releases publiées sont en « Pre-release ». Modifier la dernière et la passer en « latest release », après avoir vérifié qu'elle contient l'`.exe`, l'`.exe.blockmap` et `latest.yml`.
 
 Retirer une version proposée par erreur : repasser la release en brouillon (ou la supprimer). Les postes déjà mis à jour la gardent : publier alors une version corrective supérieure.
 

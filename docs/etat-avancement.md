@@ -108,6 +108,7 @@ Détail et procédure de publication : `docs/mises-a-jour.md`.
 - Maintenant : quand une release plus récente est publiée sur GitHub, l’éditeur **propose** de remplacer la version actuelle (numéros, nouveautés de la release) : installer, plus tard, ou ignorer cette version. Rien n’est téléchargé sans accord ; après téléchargement, redémarrer maintenant ou à la fermeture.
 - Écran « Configuration › Mises à jour » : version installée, recherche à la demande, installation, vérification automatique désactivable ; pastille dans le menu quand une version est disponible.
 - CI : un tag `v*` qui ne correspond pas à la version de `package.json` est refusé.
+- CI (22/12) : une release publiée à la main pendant la compilation reçoit quand même ses fichiers ; auparavant elle restait vide (cas de la v0.1.2). Les versions en « Pre-release » ne sont pas proposées par l’éditeur.
 - Vérifié dans le cloud (Linux) : 6 tests nouveaux (faux electron-updater), typage et build.
 
 **Pas encore vérifié** : une vraie mise à jour sous Windows. Tag `v0.1.0` poussé le 21/12 (installeur en brouillon, à publier puis installer) ; version passée à `0.1.1` (avec le bouton Claude Desktop, PR #10) pour essayer la proposition de mise à jour. `v0.1.1` publiée le 21/12 ; version passée à `0.1.2` le 22/12 (changement et création de projet, PR #15).
