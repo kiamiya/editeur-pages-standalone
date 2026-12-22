@@ -19,6 +19,8 @@ win:
       arch: [x64]
   # Signature : renseigner le certificat (CSC_LINK / CSC_KEY_PASSWORD) dans l'environnement de build.
 nsis:
+  # Sans accent ni espace : GitHub renomme sinon le fichier, et latest.yml ne désigne plus l'installeur.
+  artifactName: editeur-pages-standalone-setup-${version}.${ext}
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
