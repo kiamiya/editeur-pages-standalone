@@ -5,7 +5,7 @@
 import { promises as fs } from 'node:fs'
 import { writeJsonAtomic } from './project/store'
 
-export type ConsentPurpose = 'import' | 'template' | 'pull'
+export type ConsentPurpose = 'import' | 'template' | 'pull' | 'tags'
 
 export interface ConsentPrompt {
   origin: string

@@ -10,6 +10,7 @@ import {
 import { newId } from '@shared/util'
 import { api, useApp } from '../state'
 import { AnalyticsPanel } from '../components/AnalyticsPanel'
+import { AudienceTagPanel } from '../components/AudienceTagPanel'
 
 type Check = { ok: boolean; message: string; at: string }
 
@@ -175,6 +176,7 @@ export function Tools() {
       </div>
 
       <AnalyticsPanel />
+      <AudienceTagPanel />
 
       <ConsentPanel />
     </section>

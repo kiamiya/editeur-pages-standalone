@@ -246,3 +246,6 @@ pre.code { background: #1e1e1e; color: #e5e7eb; padding: .75rem 1rem; overflow-x
 .chart-tip { position: absolute; top: 12px; background: #fff; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,.12); padding: .4rem .6rem; pointer-events: none; white-space: nowrap; }
 .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .75rem; }
 .bars .bar { height: 8px; min-width: 2px; margin-top: 4px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.choices { border: 1px solid var(--border); padding: .5rem .75rem; display: flex; flex-direction: column; gap: .4rem; }
+.choices legend { font-weight: 500; padding: 0 4px; }
+.found-tags { margin: 0; padding-left: 1.2rem; }

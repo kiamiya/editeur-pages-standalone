@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
 import type { Content, ContentType, RemoteRef, Taxonomy } from '@shared/model'
 import { escapeHtml, slugify } from '@shared/util'
+import { AUDIENCE_FILE, audienceTagJs, setAudienceScript, type AudienceTag } from '@shared/audienceTag'
 import type { Capabilities, Connector, ConnectorContext, MediaUpload, MenuItemOut, OutgoingContent, PulledContent, PushOptions, RemoteItem } from './types'
 import { ConnectorError } from './types'
 import { writeJsonAtomic } from '../project/store'
@@ -42,6 +43,8 @@ const DEFAULT_PATHS: Record<ContentType, string> = { article: 'actualites', page
 
 export class StaticConnector implements Connector {
   private git?: GitPublisher
+  /** Balise de suivi à poser sur chaque page (réglage du projet). */
+  audienceTag?: AudienceTag
 
   constructor(
     private s: StaticSettings,
@@ -149,8 +152,34 @@ export class StaticConnector implements Connector {
     await this.writeLocalAndUpload('assets/editeur-blocs.js', js)
   }
 
+  /** Page avec la balise de suivi, si elle est réglée. L'adresse du fichier est relative : le site peut être dans un sous-dossier. */
+  private withAudience(rel: string, html: string): string {
+    return setAudienceScript(html, posix.relative(posix.dirname(rel), AUDIENCE_FILE), this.audienceTag?.measurementId)
+  }
+  private async writeAudienceFile() {
+    if (this.audienceTag) await this.writeLocalAndUpload(AUDIENCE_FILE, audienceTagJs(this.audienceTag))
+  }
+
+  /** Pose ou retire la balise sur les pages déjà publiées, sans toucher à leur contenu. Renvoie le nombre de pages concernées. */
+  async applyAudienceTag(): Promise<number> {
+    await this.git?.prepare()
+    await this.writeAudienceFile()
+    const news = posix.join(this.s.paths?.article ?? DEFAULT_PATHS.article, 'index.html')
+    let count = 0
+    for (const rel of new Set([...Object.values(await this.manifest()).map((e) => e.file), news])) {
+      const html = await fs.readFile(join(this.s.outDir, rel), 'utf8').catch(() => undefined)
+      if (html === undefined) continue
+      count++
+      const next = this.withAudience(rel, html)
+      if (next !== html) await this.writeLocalAndUpload(rel, next)
+    }
+    if (!this.audienceTag) await this.removeFile(AUDIENCE_FILE)
+    await this.git?.commitAndPush(this.audienceTag ? 'Balise de suivi installée' : 'Balise de suivi retirée')
+    return count
+  }
+
   async writeFile(rel: string, data: string | Buffer) {
-    await this.writeLocalAndUpload(rel, data)
+    await this.writeLocalAndUpload(rel, typeof data === 'string' && rel.endsWith('.html') ? this.withAudience(rel, data) : data)
     await this.git?.commitAndPush(`Mise à jour de ${rel}`)
   }
 
@@ -164,7 +193,8 @@ export class StaticConnector implements Connector {
     // Si l'adresse a changé, on retire l'ancien fichier.
     const previous = c.remote?.id ? m[c.id] : undefined
     if (previous && previous.file !== rel) await this.removeFile(previous.file)
-    await this.writeLocalAndUpload(rel, await this.wrap(out))
+    await this.writeAudienceFile()
+    await this.writeLocalAndUpload(rel, this.withAudience(rel, await this.wrap(out)))
     const now = new Date().toISOString()
     m[c.id] = { type: c.type, title: c.title, file: rel, url: this.publicUrl(rel), modifiedAt: now, publishedAt: previous?.publishedAt ?? now }
     await writeJsonAtomic(this.manifestPath(), m)

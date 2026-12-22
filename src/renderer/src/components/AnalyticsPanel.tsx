@@ -7,7 +7,7 @@ import { api, useApp } from '../state'
 
 export function AnalyticsPanel() {
   const { config, saveConfig, go, toast } = useApp()
-  const saved = config.analytics
+  const saved = config.analytics?.propertyId ? config.analytics : undefined
   const [draft, setDraft] = useState<AnalyticsConfig | null>(null)
   const [account, setAccount] = useState<string | null>(null)
   const [check, setCheck] = useState<{ ok: boolean; message: string } | null>(null)
@@ -37,7 +37,7 @@ export function AnalyticsPanel() {
     }
   }
   const save = async () => {
-    await saveConfig({ ...config, analytics: { id: draft!.id, propertyId: normalizePropertyId(draft!.propertyId)! } })
+    await saveConfig({ ...config, analytics: { ...config.analytics, id: draft!.id, propertyId: normalizePropertyId(draft!.propertyId)! } })
     setDraft(null)
     toast('Google Analytics enregistré.', 'success')
   }
@@ -49,7 +49,7 @@ export function AnalyticsPanel() {
   }
   const remove = async () => {
     if (!confirm('Retirer Google Analytics ? La clé d’accès sera effacée de ce poste.')) return
-    await saveConfig({ ...config, analytics: undefined })
+    await saveConfig({ ...config, analytics: saved?.tag && { id: newId('ga'), propertyId: '', tag: saved.tag } })
     setCheck(null)
     toast('Google Analytics retiré.', 'success')
   }
@@ -87,7 +87,7 @@ export function AnalyticsPanel() {
             <p className="muted">
               Affichez dans l’éditeur la fréquentation du site : visiteurs, pages les plus vues, provenance. L’éditeur lit les chiffres sans rien modifier dans Google Analytics.
             </p>
-            <button onClick={() => setDraft({ id: newId('ga'), propertyId: '' })}>Brancher Google Analytics</button>
+            <button onClick={() => setDraft({ id: config.analytics?.id ?? newId('ga'), propertyId: '' })}>Brancher Google Analytics</button>
           </>
         )}
       </div>
@@ -96,7 +96,7 @@ export function AnalyticsPanel() {
   return (
     <div className="panel fields tool-form" id="google-analytics">
       <h2>{saved ? 'Configurer' : 'Brancher'} : Google Analytics</h2>
-      <p className="muted small">Google Analytics doit déjà mesurer le site : l’éditeur lit les chiffres, il n’installe pas la balise de suivi.</p>
+      <p className="muted small">Pour qu’il y ait des chiffres à lire, la balise de suivi doit être présente sur le site : voir « Balise de suivi » plus bas.</p>
       <label>
         ID de la propriété *
         <input

@@ -1,13 +1,16 @@
 // Statistiques Google Analytics 4 : réglages du projet, rapport affiché et petites règles partagées.
 // La clé d'accès n'est jamais ici : elle reste dans le coffre du poste (voir analyticsSecretKey).
 
+import type { AudienceTag } from './audienceTag'
 import type { Content } from './model'
 
 /** Réglages rangés dans projet.json : partageables, sans secret. */
 export interface AnalyticsConfig {
   id: string
-  /** ID de la propriété GA4 (nombre), à ne pas confondre avec l'ID de mesure « G-… ». */
+  /** ID de la propriété GA4 (nombre), pour lire les statistiques. Vide si seule la balise est utilisée. */
   propertyId: string
+  /** Balise de suivi posée sur le site par l'éditeur. */
+  tag?: AudienceTag
 }
 
 export const ANALYTICS_PERIODS = [7, 28, 90] as const

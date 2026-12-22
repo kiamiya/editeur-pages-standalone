@@ -9,7 +9,7 @@ const duration = (s: number) => (s >= 60 ? `${Math.floor(Math.round(s) / 60)} mi
 
 export function Stats() {
   const { config, contents, go } = useApp()
-  const connected = !!config.analytics
+  const connected = !!config.analytics?.propertyId
   const [days, setDays] = useState<AnalyticsPeriod>(28)
   const [report, setReport] = useState<AnalyticsReport | null>(null)
   const [error, setError] = useState('')

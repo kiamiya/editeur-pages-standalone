@@ -2,6 +2,7 @@
 import type { Content, ContentType, Media, ProjectConfig, SiteConfig, Taxonomy } from './model'
 import type { Issue } from './blocks'
 import type { FormDefinition } from './forms'
+import type { FoundTags } from './audienceTag'
 import type { AnalyticsConfig, AnalyticsPeriod, AnalyticsReport } from './analytics'
 
 export interface VersionInfo {
@@ -147,7 +148,7 @@ export interface EditorApi {
   }
   consent: {
     /** Sites que l'utilisateur a autorisé l'éditeur à lire. */
-    list(): Promise<Record<string, { allowedAt: string; purpose: 'import' | 'template' | 'pull' }>>
+    list(): Promise<Record<string, { allowedAt: string; purpose: 'import' | 'template' | 'pull' | 'tags' }>>
     forget(origin: string): Promise<void>
   }
   pickPath(kind: 'folder' | 'file'): Promise<string | null>
@@ -175,6 +176,12 @@ export interface EditorApi {
     deleteKey(id: string): Promise<void>
     /** Teste la configuration en cours de saisie. */
     test(cfg: AnalyticsConfig): Promise<{ ok: boolean; message: string }>
+    /** Export statique : pose la balise enregistrée sur les pages déjà publiées, ou la retire si elle n'est plus réglée. */
+    applyTag(): Promise<{ ok: boolean; message: string }>
+    /** Enregistre l'extension WordPress (.zip) qui pose la balise. */
+    saveWordPressPlugin(): Promise<boolean>
+    /** Balises de suivi présentes sur une page du site. */
+    readTags(url: string): Promise<{ ok: true; tags: FoundTags } | { ok: false; message: string }>
     report(days: AnalyticsPeriod): Promise<{ ok: true; report: AnalyticsReport } | { ok: false; message: string }>
   }
   mcp: {

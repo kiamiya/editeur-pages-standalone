@@ -26,7 +26,7 @@ Décisions prises par Kia pendant le cadrage et le lancement, le 17 décembre 20
 | Configuration des outils | Un **panneau « Outils connectés »** où l’utilisateur branche et configure tous ses outils : WordPress, API REST, dossier et SFTP, puis Joomla, Drupal, headless, Shopify, Wix, Webflow, Squarespace. Les outils prévus se configurent déjà. Identifiants dans le coffre DPAPI du poste, jamais dans le projet (17/12) |
 | Agenda sur WordPress | Pas d’extension imposée : The Events Calendar par son API, ou toute extension à type personnalisé exposé à l’API, réglable dans le panneau (17/12) |
 | Assistant IA | **Serveur MCP intégré** pour brancher une IA (demande de Kia, 21/12). Choix validés par Kia le 21/12 : désactivé par défaut, local au poste avec jeton, l’IA rédige localement (versions gardées) mais **chaque publication demande l’accord de l’utilisateur** ; pas de suppression ni d’ajout de fichiers par l’IA |
-| Statistiques | **Google Analytics 4** affiché dans l'éditeur, en lecture seule (demande de Kia, 22/12). Hypothèses à confirmer : accès par compte de service, clé dans le coffre du poste ; l'éditeur ne pose pas la balise de suivi (le consentement cookies est à la charge du site) |
+| Google Analytics | L'éditeur **lit les statistiques** et **installe et lit les balises de suivi** (Kia, 22/12). Accès par clé de compte de service, permise par l'organisation (Kia, 22/12), rangée dans le coffre du poste. Hypothèse à confirmer : bandeau de consentement fourni avec la balise par défaut, sauf si le site a le sien |
 | Programmation | Déléguée au CMS quand il sait le faire ; sinon publication **seulement si l'éditeur est ouvert** à l'heure prévue (accepté) |
 
 ## Contenus et données
@@ -37,7 +37,7 @@ Décisions prises par Kia pendant le cadrage et le lancement, le 17 décembre 20
 | Médias | **20 Mo max** par fichier ; hébergement **hors projet** (sur le site cible) |
 | Vidéos | YouTube et Vimeo seulement, **chargées au clic** (aucun cookie avant) |
 | Lecture du site existant | Autorisation **demandée à l’utilisateur dans l’application la première fois qu’il demande de lire son site**, puis retenue pour ce site (révocable dans « Outils connectés ») ; un refus n’est pas retenu (précisé par Kia le 17/12, remplace « à chaque fois ») |
-| Hors périmètre | Réception et stockage des réponses aux formulaires, RGPD de ces réponses, consentement cookies, redirections : à la charge du site |
+| Hors périmètre | Réception et stockage des réponses aux formulaires, RGPD de ces réponses, consentement cookies (sauf le bandeau de la balise de suivi, voir Google Analytics), redirections : à la charge du site |
 
 ## Organisation
 

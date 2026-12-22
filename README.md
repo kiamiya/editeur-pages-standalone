@@ -63,7 +63,7 @@ Le HTML produit par `src/shared/blocks.ts` est la spécification HTML de chaque 
 
 ## Statistiques (Google Analytics)
 
-« Ressources › Statistiques » affiche la fréquentation du site lue dans Google Analytics 4, branché dans « Outils connectés ». Lecture seule, clé dans le coffre du poste. Mise en route et limites : `docs/google-analytics.md`.
+« Ressources › Statistiques » affiche la fréquentation du site lue dans Google Analytics 4, branché dans « Outils connectés ». Lecture seule, clé dans le coffre du poste. « Outils connectés » permet aussi d’installer la balise de suivi sur le site et de lire celles qui s’y trouvent. Mise en route et limites : `docs/google-analytics.md`.
 
 ## Hypothèses à valider
 
