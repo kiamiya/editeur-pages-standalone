@@ -194,6 +194,23 @@ async function standaloneHtml(c: Content): Promise<string> {
   return html
 }
 
+// Opérations longues liées au projet ouvert (publication, import, menu) : changer de projet en cours de route
+// ferait lire ou écrire la suite de l'opération dans le nouveau projet.
+let running = 0
+function duringProject<A extends unknown[], R>(fn: (...a: A) => Promise<R>): (...a: A) => Promise<R> {
+  return async (...a) => {
+    running++
+    try {
+      return await fn(...a)
+    } finally {
+      running--
+    }
+  }
+}
+function assertCanSwitch() {
+  if (running) throw new Error('Une publication ou un import est en cours : attendez la fin avant de changer de projet.')
+}
+
 async function setProject(s: ProjectStore) {
   store = s
   library = new MediaLibrary(s)
@@ -214,20 +231,20 @@ async function setProject(s: ProjectStore) {
       if (r.kind === 'error') throw new Error(r.message)
       send('scheduler', `Publication programmée effectuée : ${r.kind === 'published' ? r.content.title : id}`)
     },
-    unpublish: async (id) => {
+    unpublish: duringProject(async (id) => {
       const { site } = await activeSite()
       const connector = await connectorFor(site)
       const c = await new Publisher(s, library!, site, connector).unpublish(id)
       if (c.type === 'article') await refreshStaticNews(site, connector)
       send('scheduler', `Dépublication programmée effectuée : ${c.title}`)
-    },
+    }),
     onError: (id, e) => send('scheduler', `Échec de la publication programmée (${id}) : ${e.message}`)
   })
   scheduler.start()
   return { root: s.root, config: await s.getConfig() }
 }
 
-async function doPublish(req: { contentId: string; status: 'draft' | 'scheduled' | 'published'; publishAt?: string; force?: boolean; fromScheduler?: boolean }): Promise<PublishResultDto> {
+const doPublish = duringProject(async (req: { contentId: string; status: 'draft' | 'scheduled' | 'published'; publishAt?: string; force?: boolean; fromScheduler?: boolean }): Promise<PublishResultDto> => {
   try {
     const { store, library } = need()
     const { site } = await activeSite()
@@ -245,7 +262,7 @@ async function doPublish(req: { contentId: string; status: 'draft' | 'scheduled'
     const err = e as ConnectorError
     return { kind: 'error', message: err.message, step: err.step }
   }
-}
+})
 
 // ---------- Assistant IA (serveur MCP) ----------
 // Une IA branchée sur l'éditeur lit et rédige dans le projet ouvert ; publier passe par l'accord de l'utilisateur.
@@ -298,15 +315,21 @@ function registerIpc() {
   // ---------- Projet ----------
   h('project:current', async () => (store ? { root: store.root, config: await store.getConfig() } : null))
   h('project:create', async () => {
+    assertCanSwitch()
     const r = await dialog.showOpenDialog(win!, { title: 'Choisir un dossier vide pour le projet', properties: ['openDirectory', 'createDirectory'] })
     if (r.canceled || !r.filePaths[0]) return null
     const name = r.filePaths[0].split(/[\\/]/).pop() ?? 'Mon site'
+    assertCanSwitch()
     return setProject(await ProjectStore.create(r.filePaths[0], name))
   })
   h('project:open', async () => {
+    assertCanSwitch()
     const r = await dialog.showOpenDialog(win!, { title: 'Ouvrir un dossier de projet', properties: ['openDirectory'] })
     if (r.canceled || !r.filePaths[0]) return null
-    return setProject(await ProjectStore.open(r.filePaths[0]))
+    const opened = await ProjectStore.open(r.filePaths[0])
+    await opened.getConfig() // illisible : on garde le projet actuel
+    assertCanSwitch()
+    return setProject(opened)
   })
   h('project:saveConfig', async (cfg: ProjectConfig) => {
     // Un outil retiré emporte son identifiant : on l'efface du coffre du poste.
@@ -506,7 +529,7 @@ function registerIpc() {
     const local = await need().store.listContents()
     return items.map((it) => ({ ...it, localId: local.find((c) => c.remote?.id === it.id && c.type === type)?.id }))
   })
-  h('sites:pull', async (type: ContentType, remoteId: string) => {
+  h('sites:pull', duringProject(async (type: ContentType, remoteId: string) => {
     const { store, library } = need()
     const { site, cfg } = await activeSite()
     await requireConsent(site.baseUrl, 'pull')
@@ -531,11 +554,11 @@ function registerIpc() {
     }
     if (content.type === 'event' && p.event) Object.assign(content, p.event)
     return store.saveContent(content, { label: 'Récupéré depuis le site' })
-  })
+  }))
 
   // ---------- Publication ----------
   h('publish:run', (req: { contentId: string; status: 'draft' | 'scheduled' | 'published'; publishAt?: string; force?: boolean }) => doPublish(req))
-  h('publish:unpublish', async (id: string) => {
+  h('publish:unpublish', duringProject(async (id: string) => {
     try {
       const { site } = await activeSite()
       const connector = await connectorFor(site)
@@ -545,7 +568,7 @@ function registerIpc() {
     } catch (e) {
       return { ok: false, message: (e as Error).message }
     }
-  })
+  }))
 
   // ---------- Reprise de l'existant ----------
   h('importer:discover', async (siteUrl: string) => {
@@ -554,14 +577,14 @@ function registerIpc() {
     const urls = await imp.discover(siteUrl)
     return { ok: true, urls, message: urls.length ? undefined : 'Aucun plan du site (sitemap.xml) trouvé : collez la liste des adresses à importer.' }
   })
-  h('importer:run', async (opts: { urls: string[]; type: 'article' | 'page'; selector?: string }) => {
+  h('importer:run', duringProject(async (opts: { urls: string[]; type: 'article' | 'page'; selector?: string }) => {
     const origins = [...new Set(opts.urls.map((u) => new URL(u).origin))]
     for (const o of origins) if (!(await consent().check(o, 'import'))) return { ok: false, message: `Lecture de ${o} refusée : rien n’a été téléchargé.` }
     const cfg = await need().store.getConfig()
     const imp = new SiteImporter(need().store, need().library, (i, init) => net.fetch(i as string, init))
     const report = await imp.run({ ...opts, locale: cfg.defaultLocale, onProgress: (d, t, u) => send('progress', `Import ${d + 1}/${t} : ${u}`) })
     return { ok: true, report }
-  })
+  }))
 
   // ---------- Formulaires (B07) ----------
   h('forms:list', () => need().store.listForms())
@@ -588,7 +611,7 @@ function registerIpc() {
       return { ok: false, message: (e as Error).message }
     }
   })
-  h('menu:sync', async () => {
+  h('menu:sync', duringProject(async () => {
     try {
       const { site } = await activeSite()
       const c = await connectorFor(site)
@@ -602,7 +625,7 @@ function registerIpc() {
       const err = e as ConnectorError
       return { ok: false, message: `${err.step ? err.step + ' : ' : ''}${err.message}` }
     }
-  })
+  }))
 
   // ---------- Assistant IA (MCP) ----------
   h('mcp:status', () => mcp.status())

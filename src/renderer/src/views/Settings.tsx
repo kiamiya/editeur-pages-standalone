@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react'
 import type { ContentType, MediaFormat, ProjectConfig } from '@shared/model'
 import { isAvailable, toolFor } from '@shared/catalog'
-import { api, useApp } from '../state'
+import { api, confirmDiscard, useApp, useLeaveGuard } from '../state'
 
 export function Settings() {
   const { config, saveConfig, toast } = useApp()
   const [cfg, setCfg] = useState<ProjectConfig>(structuredClone(config))
   const dirty = JSON.stringify(cfg) !== JSON.stringify(config)
+  useLeaveGuard(() => confirmDiscard(dirty))
   const save = async () => {
     await saveConfig(cfg)
     toast('Réglages enregistrés.', 'success')

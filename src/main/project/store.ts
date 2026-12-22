@@ -62,7 +62,7 @@ export class ProjectStore {
     const root = resolve(dir)
     await fs.mkdir(root, { recursive: true })
     const existing = await fs.readdir(root)
-    if (existing.includes('projet.json')) throw new Error('Ce dossier contient déjà un projet.')
+    if (existing.includes('projet.json')) throw new Error('Ce dossier contient déjà un projet : choisissez un dossier vide, ou ouvrez ce projet.')
     for (const sub of ['contenus', 'medias', 'versions', 'gabarit']) await fs.mkdir(join(root, sub), { recursive: true })
     await writeJsonAtomic(join(root, 'projet.json'), newProjectConfig(name))
     await writeJsonAtomic(join(root, 'taxonomies.json'), [])
@@ -72,7 +72,11 @@ export class ProjectStore {
 
   static async open(dir: string): Promise<ProjectStore> {
     const root = resolve(dir)
-    await fs.access(join(root, 'projet.json'))
+    try {
+      await fs.access(join(root, 'projet.json'))
+    } catch {
+      throw new Error('Ce dossier ne contient pas de projet (fichier projet.json absent).')
+    }
     for (const sub of ['contenus', 'medias', 'versions', 'gabarit']) await fs.mkdir(join(root, sub), { recursive: true })
     return new ProjectStore(root)
   }
