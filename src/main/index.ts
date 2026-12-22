@@ -29,6 +29,9 @@ import { SiteImporter, USER_AGENT } from './importer/siteImport'
 import { LocalScheduler } from './scheduler'
 import { writeStaticNewsIndex } from './staticNews'
 import { startAutoUpdate } from './updater'
+import { GoogleAnalytics, parseServiceAccount } from './analytics/google'
+import { ANALYTICS_PERIODS, analyticsSecretKey, normalizePropertyId, type AnalyticsConfig, type AnalyticsPeriod } from '@shared/analytics'
+import { readPageTags, wordpressPlugin } from './analytics/tags'
 import { McpController } from './mcp/controller'
 import type { McpDeps } from './mcp/tools'
 
@@ -44,7 +47,8 @@ const vault = () => new SecretVault(userFile('secrets.json'), safeStorage)
 const CONSENT_DETAIL = {
   import: 'L’éditeur va télécharger des pages et des images de ce site pour les convertir en contenus modifiables. Il respecte robots.txt et limite le rythme à une page par seconde.',
   template: 'L’éditeur va télécharger une page de ce site et ses feuilles de style pour construire l’aperçu fidèle.',
-  pull: 'L’éditeur va lire les contenus de ce site avec votre compte (liste, textes et images) pour les récupérer dans le projet.'
+  pull: 'L’éditeur va lire les contenus de ce site avec votre compte (liste, textes et images) pour les récupérer dans le projet.',
+  tags: 'L’éditeur va lire une page de ce site pour y chercher les balises de suivi (Google Analytics, Matomo…).'
 } as const
 
 // Demandée la première fois que l'utilisateur demande de lire un site ; l'accord est ensuite mémorisé pour ce site.
@@ -62,7 +66,7 @@ const consent = () =>
     return { allow: r.response === 0 }
   })
 
-async function requireConsent(url: string, purpose: 'import' | 'template' | 'pull') {
+async function requireConsent(url: string, purpose: 'import' | 'template' | 'pull' | 'tags') {
   if (!(await consent().check(url, purpose))) throw new ConnectorError(`Lecture de ${new URL(url).origin} refusée : rien n’a été téléchargé.`)
 }
 
@@ -84,12 +88,14 @@ async function activeSite(): Promise<{ cfg: ProjectConfig; site: SiteConfig }> {
 
 async function connectorFor(site: SiteConfig): Promise<Connector> {
   const secret = await vault().get(secretKeyOf(site))
-  return createConnector(site, {
+  const connector = createConnector(site, {
     ctx: { fetch: (input, init) => net.fetch(input as string, init), log: (msg) => send('notice', msg) },
     secret,
     wrap: (out) => wrapForStatic(out),
     sftpFactory: async () => new SftpClient() as never
   })
+  if (connector instanceof StaticConnector) connector.audienceTag = (await need().store.getConfig()).analytics?.tag
+  return connector
 }
 
 /** Page complète pour l'export statique : gabarit capturé si présent, sinon thème générique. */
@@ -335,6 +341,7 @@ function registerIpc() {
     // Un outil retiré emporte son identifiant : on l'efface du coffre du poste.
     const before = await need().store.getConfig()
     for (const old of before.sites) if (!cfg.sites.some((s) => s.id === old.id)) await vault().delete(secretKeyOf(old))
+    if (before.analytics && before.analytics.id !== cfg.analytics?.id) await vault().delete(analyticsSecretKey(before.analytics.id))
     await need().store.saveConfig(cfg)
     if (store) await setProject(store)
   })
@@ -626,6 +633,78 @@ function registerIpc() {
       return { ok: false, message: `${err.step ? err.step + ' : ' : ''}${err.message}` }
     }
   }))
+
+  // ---------- Statistiques (Google Analytics) ----------
+  const analyticsClient = async (cfg: AnalyticsConfig): Promise<GoogleAnalytics> => {
+    const propertyId = normalizePropertyId(cfg.propertyId)
+    if (!propertyId) throw new Error('L’ID de propriété Google Analytics est absent ou incorrect.')
+    const key = await vault().get(analyticsSecretKey(cfg.id))
+    if (!key) throw new Error('La clé d’accès Google n’est pas enregistrée sur ce poste : importez-la dans « Outils connectés ».')
+    return new GoogleAnalytics(parseServiceAccount(key), propertyId, (input, init) => net.fetch(input as string, init))
+  }
+  h('analytics:account', async (id: string) => {
+    const key = await vault().get(analyticsSecretKey(id))
+    return key ? parseServiceAccount(key).client_email : null
+  })
+  h('analytics:importKey', async (id: string) => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Clé du compte de service Google', filters: [{ name: 'Clé Google', extensions: ['json'] }], properties: ['openFile'] })
+    if (r.canceled || !r.filePaths[0]) return null
+    try {
+      const key = parseServiceAccount(await fs.readFile(r.filePaths[0], 'utf8'))
+      await vault().set(analyticsSecretKey(id), JSON.stringify({ type: 'service_account', ...key }))
+      return { ok: true, message: 'Clé chiffrée et enregistrée sur ce poste.', account: key.client_email }
+    } catch (e) {
+      return { ok: false, message: (e as Error).message }
+    }
+  })
+  h('analytics:deleteKey', (id: string) => vault().delete(analyticsSecretKey(id)))
+  h('analytics:test', async (cfg: AnalyticsConfig) => {
+    try {
+      const views = await (await analyticsClient(cfg)).test()
+      return { ok: true, message: `Connexion réussie : ${views.toLocaleString('fr-FR')} page${views > 1 ? 's vues' : ' vue'} sur les 7 derniers jours.` }
+    } catch (e) {
+      return { ok: false, message: (e as Error).message }
+    }
+  })
+  h('analytics:applyTag', duringProject(async () => {
+    try {
+      const { site } = await activeSite()
+      const connector = await connectorFor(site)
+      if (!(connector instanceof StaticConnector)) throw new Error('L’éditeur ne peut pas modifier l’en-tête des pages de ce site.')
+      const n = await connector.applyAudienceTag()
+      const pages = `${n} page${n > 1 ? 's' : ''} déjà publiée${n > 1 ? 's' : ''}`
+      return { ok: true, message: connector.audienceTag ? `Balise installée sur ${pages} et sur toutes les suivantes.` : `Balise retirée de ${pages}.` }
+    } catch (e) {
+      return { ok: false, message: (e as Error).message }
+    }
+  }))
+  h('analytics:saveWordPressPlugin', async () => {
+    const tag = (await need().store.getConfig()).analytics?.tag
+    if (!tag) throw new Error('Enregistrez d’abord l’ID de mesure.')
+    const r = await dialog.showSaveDialog(win!, { defaultPath: 'mesure-audience-editeur.zip', filters: [{ name: 'Extension WordPress', extensions: ['zip'] }] })
+    if (r.canceled || !r.filePath) return false
+    await fs.writeFile(r.filePath, wordpressPlugin(tag))
+    return true
+  })
+  h('analytics:readTags', async (url: string) => {
+    try {
+      if (!/^https?:\/\//i.test(url)) throw new Error('Indiquez une adresse complète, qui commence par https://.')
+      if (!(await consent().check(url, 'tags'))) throw new Error('Lecture du site refusée : rien n’a été téléchargé.')
+      return { ok: true, tags: await readPageTags(url, (i, init) => net.fetch(i as string, init), USER_AGENT) }
+    } catch (e) {
+      return { ok: false, message: (e as Error).message }
+    }
+  })
+  h('analytics:report', async (days: AnalyticsPeriod) => {
+    try {
+      const cfg = (await need().store.getConfig()).analytics
+      if (!cfg?.propertyId) throw new Error('Google Analytics n’est pas branché.')
+      if (!ANALYTICS_PERIODS.includes(days)) throw new Error('Période inconnue.')
+      return { ok: true, report: await (await analyticsClient(cfg)).report(days) }
+    } catch (e) {
+      return { ok: false, message: (e as Error).message }
+    }
+  })
 
   // ---------- Assistant IA (MCP) ----------
   h('mcp:status', () => mcp.status())

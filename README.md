@@ -47,6 +47,7 @@ src/main/        processus principal Electron
   secrets.ts     coffre chiffré (safeStorage, DPAPI sous Windows)
   scheduler.ts   publication programmée locale
   updater.ts     mises à jour (releases GitHub) : branchement Electron ; logique dans updates.ts
+  analytics/     lecture de Google Analytics (docs/google-analytics.md)
   mcp/           serveur MCP « Assistant IA » : outils pour une IA, serveur local, réglages (docs/assistant-ia-mcp.md)
 src/preload/     pont sécurisé vers l’interface
 src/renderer/    interface React
@@ -59,6 +60,10 @@ Le HTML produit par `src/shared/blocks.ts` est la spécification HTML de chaque 
 ## Assistant IA (MCP)
 
 « Configuration › Assistant IA (MCP) » branche une IA (Claude Desktop, Claude Code, Cursor, VS Code…) sur l’éditeur par le protocole MCP : elle lit et rédige dans le projet ouvert, et chaque publication demande l’accord de l’utilisateur. Détail et garde-fous : `docs/assistant-ia-mcp.md`.
+
+## Statistiques (Google Analytics)
+
+« Ressources › Statistiques » affiche la fréquentation du site lue dans Google Analytics 4, branché dans « Outils connectés ». Lecture seule, clé dans le coffre du poste. « Outils connectés » permet aussi d’installer la balise de suivi sur le site et de lire celles qui s’y trouvent. Mise en route et limites : `docs/google-analytics.md`.
 
 ## Hypothèses à valider
 

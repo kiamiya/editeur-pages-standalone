@@ -122,6 +122,24 @@ Détail et procédure de publication : `docs/mises-a-jour.md`.
 
 **Pas encore vérifié** : l’écran sous Windows.
 
+## Fait : Google Analytics, statistiques et balise de suivi (demandes du 22/12, version 0.1.3)
+
+Détail et marche à suivre : `docs/google-analytics.md`.
+
+- « Outils connectés » : encadré Google Analytics (ID de propriété dans le projet, clé d'un compte de service dans le coffre du poste, test de connexion).
+- Écran « Statistiques » : visiteurs, visites, pages vues, durée moyenne, courbe par jour, pages les plus vues reliées aux contenus de l'éditeur, provenance, appareils ; 7, 28 ou 90 jours comparés à la période précédente.
+- « Balise de suivi » : lire les balises présentes sur le site ; installer la balise (automatique en export statique, extension `.zip` pour WordPress, code à coller ailleurs), avec bandeau de consentement ou celui du site.
+- Vérifié dans le cloud (Linux) : 15 tests nouveaux, typage, build, parcours dans l'application lancée avec des réponses Google simulées ; bandeau essayé dans un vrai navigateur (refus, accord, retrait) ; code PHP de l'extension exécuté hors WordPress.
+
+**Pas encore vérifié** : lecture d'une vraie propriété, extension sur un vrai WordPress, écrans sous Windows.
+
+La création d'une clé de compte de service est permise par l'organisation (Kia, 22/12).
+
+**Questions à poser au client** :
+
+1. Le site est-il déjà mesuré par Google Analytics 4 ? Si oui, quel est l'ID de propriété et qui l'administre ?
+2. Le site a-t-il déjà un bandeau cookies ? Si oui, est-il compatible avec le mode Consentement de Google ? Sinon, quelle page de confidentialité citer ?
+
 ## Questions ouvertes
 
 Les questions à poser au client sur le lot 2 (traitement des formulaires, droits du compte WordPress sur les menus et la page d’accueil, zones de la page d’accueil) sont listées dans la section formulaires ci-dessus. La question « API Wix et Squarespace » est close (voir lot 3).

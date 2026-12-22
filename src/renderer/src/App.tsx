@@ -13,6 +13,7 @@ import { isAvailable, toolFor } from '@shared/catalog'
 import { Forms } from './views/Forms'
 import { Sections } from './views/Sections'
 import { AssistantIa } from './views/AssistantIa'
+import { Stats } from './views/Stats'
 import { Updates, useUpdateStatus } from './views/Updates'
 
 export function App() {
@@ -108,6 +109,7 @@ function Shell({ onSwitch }: { onSwitch(how: 'create' | 'open'): Promise<boolean
         <div className="nav-group">Ressources</div>
         {item('Médiathèque', view.name === 'media', () => go({ name: 'media' }))}
         {item('Reprise du site existant', view.name === 'import', () => go({ name: 'import' }))}
+        {item('Statistiques', view.name === 'stats', () => go({ name: 'stats' }))}
         <div className="nav-group">Configuration</div>
         {item('Outils connectés', view.name === 'tools', () => go({ name: 'tools' }), config.sites.length || undefined)}
         {item('Assistant IA (MCP)', view.name === 'assistant', () => go({ name: 'assistant' }))}
@@ -127,6 +129,7 @@ function Shell({ onSwitch }: { onSwitch(how: 'create' | 'open'): Promise<boolean
         {view.name === 'sections' && <Sections />}
         {view.name === 'assistant' && <AssistantIa />}
         {view.name === 'updates' && <Updates />}
+        {view.name === 'stats' && <Stats />}
       </main>
     </div>
   )

@@ -2,6 +2,7 @@
 // Voir « Architecture et contrat d'API v2 », section Modèle de données.
 
 import type { ShareProps } from './share'
+import type { AnalyticsConfig } from './analytics'
 
 export type ContentStatus = 'draft' | 'scheduled' | 'published' | 'archived'
 export type ContentType = 'article' | 'page' | 'event'
@@ -250,6 +251,8 @@ export interface ProjectConfig {
   multilingual: boolean
   sites: SiteConfig[]
   activeSiteId?: string
+  /** Statistiques Google Analytics du site ; la clé d'accès est dans le coffre du poste. */
+  analytics?: AnalyticsConfig
   mediaFormats: MediaFormat[]
   /** Charte : couleurs et tailles autorisées dans l'éditeur. */
   theme: {
