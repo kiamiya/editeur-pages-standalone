@@ -1,6 +1,6 @@
 {
   "name": "editeur-pages-standalone",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Éditeur de pages web standalone (application de bureau Windows) : composer, prévisualiser et publier sur un site via connecteurs.",
   "main": "./out/main/index.js",
