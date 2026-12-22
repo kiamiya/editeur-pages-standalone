@@ -3,24 +3,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FIELD_TYPE_LABELS, newField, newForm, renderForm, validateForm, type FormDefinition, type FormFieldType } from '@shared/forms'
 import { slugify } from '@shared/util'
-import { api, fmtDate, useApp } from '../state'
+import { api, confirmDiscard, fmtDate, useApp, useLeaveGuard } from '../state'
 
 export function Forms() {
   const { forms, reload, toast, go } = useApp()
   const [current, setCurrent] = useState<FormDefinition | null>(null)
   const [dirty, setDirty] = useState(false)
+  useLeaveGuard(() => confirmDiscard(dirty))
 
   useEffect(() => {
     if (!current && forms.length) setCurrent(structuredClone(forms[0]))
   }, [forms, current])
 
   const pick = (f: FormDefinition) => {
-    if (dirty && !confirm('Abandonner les modifications non enregistrées ?')) return
+    if (!confirmDiscard(dirty)) return
     setCurrent(structuredClone(f))
     setDirty(false)
   }
   const create = () => {
-    if (dirty && !confirm('Abandonner les modifications non enregistrées ?')) return
+    if (!confirmDiscard(dirty)) return
     setCurrent(newForm(forms.length ? `Formulaire ${forms.length + 1}` : 'Formulaire de contact'))
     setDirty(true)
   }

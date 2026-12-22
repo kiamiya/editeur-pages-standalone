@@ -4,7 +4,7 @@ import { descendantIds, nextMenuOrder } from '@shared/menu'
 import { validateContent, type RenderContext } from '@shared/blocks'
 import { newId, slugify, stripHtml, suggestDescription } from '@shared/util'
 import type { PublishResultDto, VersionInfo } from '@shared/api'
-import { STATUS_LABELS, TYPE_LABELS, api, fmtDate, fromLocalInput, toLocalInput, useApp } from '../state'
+import { STATUS_LABELS, TYPE_LABELS, api, fmtDate, fromLocalInput, toLocalInput, useApp, useLeaveGuard } from '../state'
 import { BlockEditor } from '../components/BlockEditor'
 import { HomeEditor } from '../components/HomeEditor'
 import { MediaPicker } from '../components/MediaPicker'
@@ -111,6 +111,15 @@ export function Editor({ id }: { id: string }) {
     }, 1200)
     return () => clearTimeout(t)
   }, [c])
+
+  // Changement de projet : la saisie en attente est enregistrée dans le projet encore ouvert.
+  useLeaveGuard(async () => {
+    if (c && saved !== 'saved') {
+      await api.contents.autosave(c)
+      setSaved('saved')
+    }
+    return true
+  })
 
   // Annuler / rétablir hors des zones de texte (le texte riche gère son propre historique).
   useEffect(() => {

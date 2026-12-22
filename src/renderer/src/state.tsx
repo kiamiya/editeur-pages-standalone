@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Content, ContentType, Media, ProjectConfig, Taxonomy } from '@shared/model'
 import type { CapabilitiesDto } from '@shared/api'
 import type { FormDefinition } from '@shared/forms'
@@ -33,6 +33,32 @@ interface AppState {
   saveConfig(cfg: ProjectConfig): Promise<void>
   toast(msg: string, kind?: 'info' | 'error' | 'success'): void
 }
+
+/** Appelé avant de changer de projet : enregistre la saisie en cours, ou renvoie false pour rester. */
+type LeaveGuard = () => boolean | Promise<boolean>
+let leaveGuard: LeaveGuard | null = null
+
+/** Déclare la garde de l'écran affiché (un seul écran est monté à la fois). */
+export function useLeaveGuard(fn: LeaveGuard) {
+  const latest = useRef(fn)
+  useEffect(() => {
+    latest.current = fn
+  })
+  useEffect(() => {
+    const guard = () => latest.current()
+    leaveGuard = guard
+    return () => {
+      if (leaveGuard === guard) leaveGuard = null
+    }
+  }, [])
+}
+
+export const canLeaveProject = async (): Promise<boolean> => (leaveGuard ? leaveGuard() : true)
+
+export const confirmDiscard = (dirty: boolean): boolean => !dirty || confirm('Abandonner les modifications non enregistrées ?')
+
+/** Message d'une erreur du processus principal, sans le préfixe technique d'Electron. */
+export const errorText = (e: unknown): string => (e as Error).message.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '')
 
 const Ctx = createContext<AppState | null>(null)
 

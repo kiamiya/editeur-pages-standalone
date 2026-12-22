@@ -1,6 +1,6 @@
 # État d'avancement
 
-Mis à jour le 21 décembre 2026.
+Mis à jour le 22 décembre 2026.
 
 ## Fait : V1 du lot 1 (PR #1, branche `feat/v1-lot1`)
 
@@ -111,6 +111,15 @@ Détail et procédure de publication : `docs/mises-a-jour.md`.
 - Vérifié dans le cloud (Linux) : 6 tests nouveaux (faux electron-updater), typage et build.
 
 **Pas encore vérifié** : une vraie mise à jour sous Windows. Tag `v0.1.0` poussé le 21/12 (installeur en brouillon, à publier puis installer) ; version passée à `0.1.1` (avec le bouton Claude Desktop, PR #10) pour essayer la proposition de mise à jour.
+
+## Fait : changer de projet ou en créer un, projet ouvert (demande de Kia du 22/12)
+
+- Menu de gauche, en haut, groupe « Projet » : **Ouvrir un autre projet…** et **Nouveau projet…** (choix d’un dossier vide, qui donne son nom au projet). Auparavant, la création n’était proposée qu’au premier lancement.
+- Corrigé : après « Ouvrir un autre projet… », l’écran gardait le nom, les réglages et les contenus du projet précédent, et enregistrer les réglages pouvait les écrire dans le nouveau projet.
+- La saisie en cours dans un contenu est enregistrée avant le changement ; pour un formulaire ou des réglages non enregistrés, l’éditeur demande confirmation. Changement refusé pendant une publication ou un import.
+- Les erreurs (dossier déjà utilisé, dossier sans projet) s’affichent en clair ; le projet actuel reste ouvert.
+
+**Pas encore vérifié** : l’écran sous Windows.
 
 ## Questions ouvertes
 

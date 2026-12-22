@@ -30,6 +30,14 @@ describe('dossier de projet', () => {
     expect(await s.listVersions('c_test1')).toEqual([])
   })
 
+  it('explique pourquoi un dossier ne peut pas être créé ou ouvert comme projet', async () => {
+    const dir = await tempDir()
+    await expect(ProjectStore.open(dir)).rejects.toThrow('ne contient pas de projet')
+    await ProjectStore.create(dir, 'Test')
+    await expect(ProjectStore.create(dir, 'Autre')).rejects.toThrow('contient déjà un projet')
+    expect((await (await ProjectStore.open(dir)).getConfig()).name).toBe('Test')
+  })
+
   it('refuse les identifiants dangereux', async () => {
     const s = await ProjectStore.create(await tempDir(), 'Test')
     await expect(s.getContent('../projet')).rejects.toThrow('Identifiant invalide')
@@ -163,6 +171,21 @@ describe('planificateur local', () => {
     expect(await sch.tick()).toEqual(['a', 'c'])
     expect(published).toEqual(['a'])
     expect(unpublished).toEqual(['c'])
+  })
+
+  it('ne publie plus rien une fois arrêté (changement de projet pendant une passe)', async () => {
+    const published: string[] = []
+    const due = (id: string) => ({ ...article(), id, status: 'scheduled' as const, publishAt: '2026-12-17T09:00:00Z' })
+    const sch = new LocalScheduler({
+      listContents: async () => [due('a'), due('b')], siteSchedules: () => false,
+      publish: async (id) => {
+        published.push(id)
+        sch.stop()
+      },
+      unpublish: async () => undefined, onError: () => undefined, now: () => new Date('2026-12-17T10:00:00Z')
+    })
+    expect(await sch.tick()).toEqual(['a'])
+    expect(published).toEqual(['a'])
   })
 })
 

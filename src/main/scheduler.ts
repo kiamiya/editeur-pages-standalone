@@ -15,11 +15,13 @@ export interface SchedulerDeps {
 export class LocalScheduler {
   private timer?: ReturnType<typeof setInterval>
   private running = false
+  private stopped = false
 
   constructor(private deps: SchedulerDeps) {}
 
   start(intervalMs = 30_000) {
     this.stop()
+    this.stopped = false
     void this.tick()
     this.timer = setInterval(() => void this.tick(), intervalMs)
   }
@@ -27,6 +29,7 @@ export class LocalScheduler {
   stop() {
     if (this.timer) clearInterval(this.timer)
     this.timer = undefined
+    this.stopped = true
   }
 
   /** Une passe : publie ce qui est échu. Renvoie les identifiants traités. */
@@ -37,6 +40,8 @@ export class LocalScheduler {
     try {
       const now = (this.deps.now ?? (() => new Date()))().toISOString()
       for (const c of await this.deps.listContents()) {
+        // Projet changé ou refermé pendant la passe : ne rien publier de plus.
+        if (this.stopped) break
         try {
           if (c.status === 'scheduled' && c.publishAt && c.publishAt <= now && !this.deps.siteSchedules()) {
             await this.deps.publish(c.id)
